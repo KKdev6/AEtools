@@ -22,12 +22,22 @@
         android:name="android.permission.ACCESS_FINE_LOCATION"
         android:maxSdkVersion="30" />
 
+    <!-- Same as the customer app: Google's code scanner library adds these. The app also checks for a
+         network before waiting on a first-time scanner download. The Bluetooth list works offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ae_mark"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.AEtoolsFactory">
+        <!-- Google Play services downloads the QR scanner when the app is installed, not on first use. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
+
         <!-- Shares the log sheet CSV from app storage. -->
         <provider
             android:name="androidx.core.content.FileProvider"

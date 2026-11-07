@@ -3,7 +3,6 @@ package com.anantenergies.bms.factory.checklist
 import com.anantenergies.bms.factory.apply.ApplyResult
 import com.anantenergies.bms.factory.model.BmsModelProfile
 import com.anantenergies.bms.factory.model.JbdSetting
-import com.anantenergies.bms.factory.model.PackModel
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -18,33 +17,13 @@ data class LiveReading(val cellCount: Int, val cellVoltages: List<Double>, val t
 /** One check the app does by itself. */
 data class AutoCheck(val label: String, val passed: Boolean, val detail: String)
 
-/** The checks staff tick by hand (settings card, "Before sealing the pack"). */
-enum class ManualCheck(val label: String) {
-    J2_THEN_J1("J2 plugged first, then J1 within 5 s"),
-    PROTECTION_COUNTS_RESET("Protection counts reset to zero"),
-    FUSE_FITTED("80 A DC fuse fitted at pack positive"),
-    CHARGER_OUTPUT("Charger output in range"),
-    LEADS_SECURED("Balance leads and sensors secured");
-
-    /** The label with this pack model's numbers where the card gives them. */
-    fun label(pack: PackModel): String = when (this) {
-        CHARGER_OUTPUT -> "$label: ${chargerRange(pack)} open circuit"
-        else -> label
-    }
-
-    companion object {
-        fun chargerRange(pack: PackModel) = if (pack == PackModel.V60_23AH) "65.5–65.7 V" else "66.3–66.5 V"
-    }
-}
-
-/** What the operator types or ticks on the checklist. */
+/** What the operator enters on the checklist. */
 data class ChecklistInput(
     val operator: String,
     val resistanceMilliohm: Double?,
     val endOfChargeDeltaMv: Int?,
-    val ticked: Set<ManualCheck>,
     /** The preset's set-by-hand items the operator confirmed, by their text. */
-    val setByHandDone: Set<String>,
+    val setByHandDone: Set<String> = emptySet(),
 )
 
 object Checklist {
@@ -72,7 +51,7 @@ object Checklist {
                 if (temps.isEmpty()) "No temperatures read" else temps.joinToString(" / ") { "%.1f".format(Locale.ROOT, it) } + " °C",
             ),
             AutoCheck(
-                "All settings read back after the power-cycle",
+                "All settings read back after writing",
                 verified.passed,
                 if (verified.passed) "All correct" else "${verified.mismatches.size} wrong",
             ),
@@ -87,7 +66,6 @@ object Checklist {
     /** What still stops the pack from passing; empty when it passes. */
     fun problems(auto: List<AutoCheck>, input: ChecklistInput, setByHand: List<String>): List<String> = buildList {
         auto.filterNot { it.passed }.forEach { add(it.label) }
-        ManualCheck.entries.filterNot { it in input.ticked }.forEach { add("Not ticked: ${it.label}") }
         setByHand.filterNot { it in input.setByHandDone }.forEach { add("Not confirmed: $it") }
         if (input.operator.isBlank()) add("Operator name missing")
         if (input.resistanceMilliohm == null) add("Pack resistance missing")

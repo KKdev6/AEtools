@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import com.anantenergies.bms.factory.checklist.AutoCheck
 import com.anantenergies.bms.factory.checklist.Checklist
 import com.anantenergies.bms.factory.checklist.ChecklistInput
-import com.anantenergies.bms.factory.checklist.ManualCheck
 import com.anantenergies.bms.factory.flow.Step
 import com.anantenergies.bms.ui.components.AeCard
 import com.anantenergies.bms.ui.components.CardTitle
@@ -35,22 +34,19 @@ import com.anantenergies.bms.ui.components.PrimaryButton
 import com.anantenergies.bms.ui.components.StatusChip
 import com.anantenergies.bms.ui.theme.AeTheme
 
-/** "Before sealing the pack": automatic checks, the operator's ticks and numbers, then save. */
+/** "Before sealing the pack": automatic checks, the operator's name and numbers, then save. */
 @Composable
 fun ChecklistScreen(step: Step.Checklist, savedOperator: String, onRefresh: () -> Unit, onSave: (ChecklistInput) -> Unit) {
-    val pack = step.details.pack
-    val setByHand = pack.preset.setByHand
+    val setByHand = step.details.pack.preset.setByHand
     var operator by rememberSaveable(savedOperator) { mutableStateOf(savedOperator) }
     var resistance by rememberSaveable { mutableStateOf("") }
     var delta by rememberSaveable { mutableStateOf("") }
-    var ticked by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var handDone by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
     val input = ChecklistInput(
         operator = operator,
         resistanceMilliohm = resistance.replace(',', '.').toDoubleOrNull(),
         endOfChargeDeltaMv = delta.toIntOrNull(),
-        ticked = ManualCheck.entries.filter { it.name in ticked }.toSet(),
         setByHandDone = handDone.toSet(),
     )
     val problems = Checklist.problems(step.auto, input, setByHand)
@@ -70,13 +66,13 @@ fun ChecklistScreen(step: Step.Checklist, savedOperator: String, onRefresh: () -
             OutlineButton("Read the BMS again", onRefresh, height = 36.dp)
         }
 
-        AeCard(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            CardTitle("Ticked by you")
-            ManualCheck.entries.forEach { check ->
-                Tick(check.label(pack), check.name in ticked) { on -> ticked = if (on) ticked + check.name else ticked - check.name }
-            }
-            setByHand.forEach { item ->
-                Tick("Set in the JBD app: $item", item in handDone) { on -> handDone = if (on) handDone + item else handDone - item }
+        // Only for a card item the board can't take over Bluetooth; today's presets have none.
+        if (setByHand.isNotEmpty()) {
+            AeCard(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                CardTitle("Ticked by you")
+                setByHand.forEach { item ->
+                    Tick("Set in the JBD app: $item", item in handDone) { on -> handDone = if (on) handDone + item else handDone - item }
+                }
             }
         }
 

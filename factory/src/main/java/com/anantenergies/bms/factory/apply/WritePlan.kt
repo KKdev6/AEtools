@@ -21,17 +21,11 @@ class WritePlan private constructor(
     val backup: Map<JbdSetting, Int>,
     val writes: List<PlannedWrite>,
 ) {
-    /** True when the tested capacity is outside what this pack model should give. */
-    val capacityOutOfRange: Boolean get() = testedAh !in pack.expectedAh
-
     companion object {
-        /** Tested capacities the app accepts at all (a typo guard; the expected range only warns). */
-        val PLAUSIBLE_AH = 1.0..200.0
-
         fun create(profile: BmsModelProfile, pack: PackModel, testedAh: Double, backup: Map<JbdSetting, Int>): WritePlan {
             val preset = pack.preset
             require(preset.model == profile) { "${preset.name} is for ${preset.model.id}, not ${profile.id}" }
-            require(testedAh in PLAUSIBLE_AH) { "Tested capacity $testedAh Ah isn't plausible" }
+            require(testedAh in pack.acceptedAh) { "Tested capacity $testedAh Ah is outside the accepted range for ${pack.label}" }
             val functions = requireNotNull(backup[JbdSetting.FUNCTIONS]) { "Function bits weren't read" }
 
             val values = preset.values.mapValues { (setting, value) -> setting.encoding.toRaw(value) } +

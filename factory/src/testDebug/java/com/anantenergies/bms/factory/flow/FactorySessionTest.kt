@@ -3,7 +3,6 @@ package com.anantenergies.bms.factory.flow
 import com.anantenergies.bms.ble.GattLinkFactory
 import com.anantenergies.bms.factory.apply.ApplyResult
 import com.anantenergies.bms.factory.checklist.ChecklistInput
-import com.anantenergies.bms.factory.checklist.ManualCheck
 import com.anantenergies.bms.factory.checklist.PackLogEntry
 import com.anantenergies.bms.factory.model.BmsModels
 import com.anantenergies.bms.factory.model.JbdSetting
@@ -25,7 +24,7 @@ class FactorySessionTest {
     private val details = PackDetails(PackModel.V60_32AH, packNumber = "P-0042", testedAh = 28.6)
 
     @Test
-    fun `one pack from connect to verified after the power-cycle`() = runTest {
+    fun `one pack from connect to read back after writing, with settings saved and the link kept`() = runTest {
         val session = session()
         session.connect(device)
         val entered = session.step.value as Step.EnterDetails
@@ -40,15 +39,11 @@ class FactorySessionTest {
         session.apply()
         val applied = session.step.value as Step.Applied
         assertTrue((applied.result as ApplyResult.Applied).passed)
-
-        session.startPowerCycle()
-        assertTrue(session.step.value is Step.PowerCycle)
         assertFalse(board.settingsMode)
-
-        session.verifyAfterPowerCycle()
-        val verified = session.step.value as Step.Verified
-        assertTrue((verified.result as ApplyResult.Applied).passed)
         assertEquals(4140, board.stored(JbdSetting.BALANCE_VOLTAGE.address))
+
+        session.startChecklist()
+        assertTrue(session.step.value is Step.Checklist)
     }
 
     @Test
@@ -80,7 +75,7 @@ class FactorySessionTest {
     }
 
     @Test
-    fun `40 A board is not offered the power-cycle`() = runTest {
+    fun `40 A board can't reach the checklist or the log sheet`() = runTest {
         board.fault = SettingsFault.FORTY_AMP_BOARD
         val session = session()
         session.connect(device)
@@ -89,6 +84,37 @@ class FactorySessionTest {
         val result = (session.step.value as Step.Applied).result as ApplyResult.Applied
         assertEquals(40.0, result.wrongBoardRating!!, 0.001)
         assertFalse(result.passed)
+
+        session.startChecklist()
+        assertTrue(session.step.value is Step.Applied)
+        assertEquals(emptyList<PackLogEntry>(), logged)
+    }
+
+    @Test
+    fun `a value that doesn't stick is caught by the re-read and can't reach the checklist`() = runTest {
+        board.fault = SettingsFault.VALUE_DOES_NOT_STICK
+        val session = session()
+        session.connect(device)
+        session.review(details)
+        session.apply()
+        val result = (session.step.value as Step.Applied).result as ApplyResult.Applied
+        assertEquals(listOf(JbdSetting.BALANCE_VOLTAGE), result.mismatches.map { it.setting })
+
+        session.startChecklist()
+        assertTrue(session.step.value is Step.Applied)
+        assertEquals(emptyList<PackLogEntry>(), logged)
+    }
+
+    @Test
+    fun `a failed write isn't logged`() = runTest {
+        board.fault = SettingsFault.REFUSE_WRITE
+        val session = session()
+        session.connect(device)
+        session.review(details)
+        session.apply()
+        session.startChecklist()
+        assertTrue(session.step.value is Step.Applied)
+        assertEquals(emptyList<PackLogEntry>(), logged)
     }
 
     @Test
@@ -114,31 +140,26 @@ class FactorySessionTest {
         scope = backgroundScope,
         links = GattLinkFactory { _, _ -> SimulatedSettingsLink(board, backgroundScope) },
         log = null,
-        onPowerCycle = { board.powerCycle() },
         logSheet = { logged += it },
         clock = { 1_793_000_000_000 },
     )
 
-    private suspend fun FactorySession.throughVerify() {
+    private suspend fun FactorySession.throughApply() {
         connect(device)
         review(details)
         apply()
-        startPowerCycle()
-        verifyAfterPowerCycle()
     }
 
     @Test
-    fun `checklist reads live values and a complete checklist is logged as a pass`() = runTest {
+    fun `checklist reads live values and the three fields are all a pass needs`() = runTest {
         val session = session()
-        session.throughVerify()
+        session.throughApply()
         session.startChecklist()
         val checklist = session.step.value as Step.Checklist
         assertTrue(checklist.auto.toString(), checklist.auto.all { it.passed })
         assertEquals(8, checklist.live!!.deltaMillivolts)
 
-        session.saveChecklist(
-            ChecklistInput("Ravi", 62.0, 12, ManualCheck.entries.toSet(), details.pack.preset.setByHand.toSet()),
-        )
+        session.saveChecklist(ChecklistInput("Ravi", 62.0, 12))
         val entry = (session.step.value as Step.Logged).entry
         assertTrue(entry.problems.toString(), entry.passed)
         assertEquals(listOf(entry), logged)
@@ -148,14 +169,26 @@ class FactorySessionTest {
     }
 
     @Test
-    fun `a warm sensor and missing ticks are logged as a fail`() = runTest {
+    fun `a warm sensor is logged as a fail`() = runTest {
         board.temperatures = listOf(26.0, 26.0, 35.0)
         val session = session()
-        session.throughVerify()
+        session.throughApply()
         session.startChecklist()
-        session.saveChecklist(ChecklistInput("Ravi", 62.0, 12, emptySet(), emptySet()))
+        session.saveChecklist(ChecklistInput("Ravi", 62.0, 12))
         val entry = logged.single()
         assertFalse(entry.passed)
-        assertTrue(entry.problems.first().startsWith("Temperature sensors"))
+        assertEquals(1, entry.problems.size)
+        assertTrue(entry.problems.single().startsWith("Temperature sensors"))
+    }
+
+    @Test
+    fun `a delta over 15 mV is logged as a fail`() = runTest {
+        val session = session()
+        session.throughApply()
+        session.startChecklist()
+        session.saveChecklist(ChecklistInput("Ravi", 62.0, 16))
+        val entry = logged.single()
+        assertFalse(entry.passed)
+        assertEquals(listOf("End-of-charge delta 16 mV is over 15 mV"), entry.problems)
     }
 }

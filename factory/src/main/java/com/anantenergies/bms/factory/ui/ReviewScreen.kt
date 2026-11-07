@@ -56,9 +56,6 @@ fun ReviewScreen(step: Step.Review, onApply: () -> Unit, onEdit: () -> Unit) {
                     )
                 }
             }
-            if (plan.capacityOutOfRange) {
-                item { MessageCard("Tested capacity outside the expected range", listOf("Continue only if the test and pack model are right."), Tone.WARNING) }
-            }
             item {
                 Text(
                     "$changes of ${plan.writes.size} settings change. The current values are kept as a backup.",

@@ -1,35 +1,58 @@
 package com.anantenergies.bms.factory.ui
 
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anantenergies.bms.ble.BluetoothStatus
+import com.anantenergies.bms.core.R
 import com.anantenergies.bms.factory.dev.FactoryDev
 import com.anantenergies.bms.factory.flow.Board
+import com.anantenergies.bms.factory.flow.QrStatus
+import com.anantenergies.bms.qr.QrScanResult
+import com.anantenergies.bms.qr.QrScanner
 import com.anantenergies.bms.ui.components.AeCard
 import com.anantenergies.bms.ui.components.ChipTone
 import com.anantenergies.bms.ui.components.OutlineButton
 import com.anantenergies.bms.ui.components.PrimaryButton
 import com.anantenergies.bms.ui.components.StatusChip
+import com.anantenergies.bms.ui.theme.AeShapes
 import com.anantenergies.bms.ui.theme.AeTheme
+import kotlinx.coroutines.launch
 
 /** Bluetooth checks, then the list of boards heard nearby. */
 @Composable
@@ -66,8 +89,27 @@ private fun Prompt(title: String, message: String, action: String?, onAction: ()
 private fun BoardList(vm: FactoryViewModel) {
     val boards by vm.boards.collectAsStateWithLifecycle()
     val scanning by vm.scanning.collectAsStateWithLifecycle()
+    val qr by vm.qr.collectAsStateWithLifecycle()
     var showOthers by rememberSaveable { mutableStateOf(false) }
     val shown = boards.filter { showOthers || it.recognised }
+    val activity = LocalActivity.current
+    val scope = rememberCoroutineScope()
+
+    DisposableEffect(Unit) {
+        onDispose { vm.qrScreenLeft(rotating = activity?.isChangingConfigurations == true) }
+    }
+
+    fun scanQr() {
+        val context = activity ?: return
+        vm.dismissQr()
+        scope.launch {
+            when (val result = QrScanner.scan(context, onDownloading = vm::qrScannerDownloading)) {
+                is QrScanResult.Read -> vm.onQrRead(result.text)
+                QrScanResult.Cancelled -> vm.dismissQr()
+                is QrScanResult.Unavailable -> vm.qrFailed(result.message)
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -76,10 +118,26 @@ private fun BoardList(vm: FactoryViewModel) {
     ) {
         item {
             Text(
-                "Wake the BMS (connect a load or charger) and keep the phone close. Tap the pack's BMS to start.",
+                "Wake the BMS (connect a load or charger) and keep the phone close. Scan the pack's QR code or tap its BMS to start.",
                 style = AeTheme.type.body,
                 color = AeTheme.colors.textSecondary,
             )
+        }
+        item {
+            QrButton(
+                enabled = qr !is QrStatus.PreparingScanner && qr !is QrStatus.Finding,
+                onClick = { scanQr() },
+            )
+        }
+        qr?.let { status ->
+            item {
+                when (status) {
+                    QrStatus.PreparingScanner -> QrMessage("Getting the QR scanner ready. Google Play services downloads it once.", busy = true)
+                    is QrStatus.Finding -> QrMessage("Looking for BMS ${status.address}…", busy = true, actionLabel = "Cancel", onAction = vm::dismissQr)
+                    is QrStatus.NotFound -> QrMessage("BMS not found. Make sure it's nearby.", isError = true, actionLabel = "Retry", onAction = vm::retryQr)
+                    is QrStatus.Failed -> QrMessage(status.message, isError = true, onAction = vm::dismissQr)
+                }
+            }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -108,6 +166,69 @@ private fun BoardList(vm: FactoryViewModel) {
             val context = LocalContext.current
             val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
             Text("AEtools Factory version $version", style = AeTheme.type.small, color = AeTheme.colors.textSecondary)
+        }
+    }
+}
+
+/** The QR label on the pack holds its BMS's address. Same button as the customer app. */
+@Composable
+private fun QrButton(enabled: Boolean, onClick: () -> Unit) {
+    val colors = AeTheme.colors
+    val foreground = if (enabled) colors.onBrand else colors.textSecondary
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(AeShapes.card)
+            .background(if (enabled) colors.brand else colors.border)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_qr), contentDescription = null, tint = foreground, modifier = Modifier.size(22.dp))
+        Text(
+            "Scan QR code on the battery pack",
+            color = foreground,
+            style = AeTheme.type.bodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** What the QR search is doing, or why it stopped. Same message as the customer app. */
+@Composable
+private fun QrMessage(
+    text: String,
+    isError: Boolean = false,
+    busy: Boolean = false,
+    actionLabel: String = "OK",
+    onAction: (() -> Unit)? = null,
+) {
+    val colors = AeTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(AeShapes.card)
+            .background(if (isError) colors.errorBg else colors.surface)
+            .border(1.dp, if (isError) colors.errorBorder else colors.border, AeShapes.card)
+            .padding(start = 16.dp, end = if (onAction != null) 4.dp else 16.dp, top = 6.dp, bottom = 6.dp),
+    ) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(16.dp), color = colors.brand, strokeWidth = 2.dp)
+        }
+        Text(
+            text,
+            style = AeTheme.type.small,
+            color = if (isError) colors.error else colors.textPrimary,
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 6.dp),
+        )
+        if (onAction != null) {
+            TextButton(onClick = onAction) { Text(actionLabel, color = if (isError) colors.error else colors.brand) }
         }
     }
 }

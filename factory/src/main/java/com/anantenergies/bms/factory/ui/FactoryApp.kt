@@ -21,13 +21,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
+import java.io.File
 
 /** One screen per step of the apply flow, under a shared top bar. */
 @Composable
-fun FactoryApp(vm: FactoryViewModel, onRequestPermissions: () -> Unit, onEnableBluetooth: () -> Unit, onShareLogSheet: () -> Unit) {
+fun FactoryApp(vm: FactoryViewModel, onRequestPermissions: () -> Unit, onEnableBluetooth: () -> Unit, onShareLogSheet: (File) -> Unit) {
     val step by vm.step.collectAsStateWithLifecycle()
     val operator by vm.operator.collectAsStateWithLifecycle()
     val packs by vm.loggedPacks.collectAsStateWithLifecycle()
+    val logFiles by vm.logFiles.collectAsStateWithLifecycle()
     var showLog by rememberSaveable { mutableStateOf(false) }
     var showLogSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -40,7 +42,7 @@ fun FactoryApp(vm: FactoryViewModel, onRequestPermissions: () -> Unit, onEnableB
         Box(Modifier.weight(1f)) {
             when {
                 showLog -> LogScreen(vm.log)
-                showLogSheet -> LogSheetScreen(packs, onShareLogSheet)
+                showLogSheet -> LogSheetScreen(packs, logFiles, onShare = onShareLogSheet, onDelete = vm::deleteLogFile)
                 step == Step.ChooseBoard -> Column {
                     OutlineButton(
                         "Log sheet · ${packs.size} pack(s)",
@@ -56,7 +58,7 @@ fun FactoryApp(vm: FactoryViewModel, onRequestPermissions: () -> Unit, onEnableB
 }
 
 @Composable
-private fun StepScreen(step: Step, vm: FactoryViewModel, operator: String, onShareLogSheet: () -> Unit) {
+private fun StepScreen(step: Step, vm: FactoryViewModel, operator: String, onShareLogSheet: (File) -> Unit) {
     when (step) {
         Step.ChooseBoard -> Unit
         is Step.Connecting -> Busy("Connecting to ${step.board.name}", "Checking which BMS this is. Nothing is written yet.")
@@ -80,11 +82,8 @@ private fun StepScreen(step: Step, vm: FactoryViewModel, operator: String, onSha
         is Step.Reading -> Busy("Reading the BMS", "Saving a backup of every current setting. Nothing is written yet.")
         is Step.Review -> ReviewScreen(step, onApply = vm::apply, onEdit = vm::editDetails)
         is Step.Applying -> ApplyingScreen(step)
-        is Step.Applied -> AppliedScreen(step, onPowerCycle = vm::startPowerCycle, onReadBack = vm::readBack, onRetry = vm::retry, onDone = vm::reset)
-        is Step.PowerCycle -> PowerCycleScreen(onVerify = vm::verify)
-        is Step.Verifying -> Busy("Checking after the restart", "Reconnecting and reading every setting again.")
-        is Step.Verified -> VerifiedScreen(step, onRetryVerify = vm::verify, onRetry = vm::retry, onChecklist = vm::startChecklist, onDone = vm::reset)
+        is Step.Applied -> AppliedScreen(step, onChecklist = vm::startChecklist, onReadBack = vm::readBack, onRetry = vm::retry, onDone = vm::reset)
         is Step.Checklist -> ChecklistScreen(step, operator, onRefresh = vm::refreshChecklist, onSave = vm::saveChecklist)
-        is Step.Logged -> LoggedScreen(step, onNext = vm::reset, onShare = onShareLogSheet)
+        is Step.Logged -> LoggedScreen(step, onNext = vm::reset, onShare = { onShareLogSheet(vm.logSheet.file) })
     }
 }

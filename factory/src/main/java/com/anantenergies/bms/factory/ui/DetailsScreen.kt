@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.anantenergies.bms.factory.apply.WritePlan
 import com.anantenergies.bms.factory.flow.PackDetails
 import com.anantenergies.bms.factory.flow.Step
 import com.anantenergies.bms.factory.model.PackModel
@@ -30,6 +29,7 @@ import com.anantenergies.bms.ui.components.OutlineButton
 import com.anantenergies.bms.ui.components.PrimaryButton
 import com.anantenergies.bms.ui.theme.AeShapes
 import com.anantenergies.bms.ui.theme.AeTheme
+import java.util.Locale
 
 /** Pack model, pack number and tested capacity. */
 @Composable
@@ -38,9 +38,11 @@ fun DetailsScreen(step: Step.EnterDetails, onReview: (PackDetails) -> Unit, onCa
     var packNumber by rememberSaveable { mutableStateOf(step.previous?.packNumber.orEmpty()) }
     var testedText by rememberSaveable { mutableStateOf(step.previous?.testedAh?.toString().orEmpty()) }
     val tested = testedText.replace(',', '.').toDoubleOrNull()
-    val plausible = tested != null && tested in WritePlan.PLAUSIBLE_AH
-    val outOfRange = plausible && pack != null && tested!! !in pack!!.expectedAh
-    val ready = pack != null && packNumber.isNotBlank() && plausible
+    val accepted = pack?.acceptedAh
+    val inRange = tested != null && accepted != null && tested in accepted
+    val outOfRange = testedText.isNotBlank() && accepted != null && !inRange
+    val ready = packNumber.isNotBlank() && inRange
+    val missing = pack == null || packNumber.isBlank() || testedText.isBlank()
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -65,7 +67,7 @@ fun DetailsScreen(step: Step.EnterDetails, onReview: (PackDetails) -> Unit, onCa
                 ) {
                     Text(option.label, style = AeTheme.type.bodyLarge, color = if (selected) AeTheme.colors.brand else AeTheme.colors.textPrimary)
                     Text(
-                        "${option.preset.name} · ${option.preset.cardRevision} · expect ${option.expectedAh.start}–${option.expectedAh.endInclusive} Ah",
+                        "${option.preset.name} · ${option.preset.cardRevision}",
                         style = AeTheme.type.small,
                         color = AeTheme.colors.textSecondary,
                     )
@@ -85,27 +87,24 @@ fun DetailsScreen(step: Step.EnterDetails, onReview: (PackDetails) -> Unit, onCa
             onValueChange = { testedText = it },
             label = { Text("Tested capacity (Ah, DSF40 discharge)") },
             singleLine = true,
-            isError = testedText.isNotBlank() && !plausible,
+            isError = outOfRange,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
         )
-        if (testedText.isNotBlank() && !plausible) {
-            Text("Enter the Ah this pack gave on test, e.g. 28.5.", style = AeTheme.type.small, color = AeTheme.colors.error)
-        }
         if (outOfRange) {
-            MessageCard(
-                "Outside the expected range",
-                listOf("${pack!!.label} should test at ${pack!!.expectedAh.start}–${pack!!.expectedAh.endInclusive} Ah. Check the test and the pack model before going on."),
-                Tone.WARNING,
+            Text(
+                "%s packs must be %.1f–%.1f Ah.".format(Locale.ROOT, pack!!.size, accepted!!.start, accepted.endInclusive),
+                style = AeTheme.type.small,
+                color = AeTheme.colors.error,
             )
         }
 
         PrimaryButton(
-            text = if (outOfRange) "Read BMS and review anyway" else "Read BMS and review",
+            text = "Read BMS and review",
             onClick = { if (ready) onReview(PackDetails(pack!!, packNumber, tested!!)) },
             modifier = Modifier.fillMaxWidth(),
         )
-        if (!ready) {
+        if (missing) {
             Text("Choose the pack model and enter the pack number and tested capacity.", style = AeTheme.type.small, color = AeTheme.colors.textSecondary)
         }
         OutlineButton("Choose another BMS", onCancel, Modifier.fillMaxWidth())

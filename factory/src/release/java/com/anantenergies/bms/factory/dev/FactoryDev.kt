@@ -13,7 +13,7 @@ object FactoryDev {
 
     fun linkFactory(real: GattLinkFactory, scope: CoroutineScope): GattLinkFactory = real
 
-    fun powerCycle(address: String) = Unit
+    fun simulatedBoardIn(qrText: String): Board? = null
 
     @Composable
     fun Panel() = Unit

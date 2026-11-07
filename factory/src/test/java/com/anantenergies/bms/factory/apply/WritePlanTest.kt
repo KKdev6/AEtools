@@ -6,7 +6,6 @@ import com.anantenergies.bms.factory.model.JbdSetting
 import com.anantenergies.bms.factory.model.PackModel
 import com.anantenergies.bms.factory.model.Presets
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,14 +26,16 @@ class WritePlanTest {
         val plan = plan(testedAh = 28.47)
         assertEquals(2847, plan.raw(JbdSetting.DESIGN_CAPACITY))
         assertEquals(2847, plan.raw(JbdSetting.CYCLE_CAPACITY))
-        assertFalse(plan.capacityOutOfRange)
-        assertTrue(plan(testedAh = 26.0).capacityOutOfRange)
     }
 
     @Test
-    fun `implausible capacities are refused`() {
-        assertThrows(IllegalArgumentException::class.java) { plan(testedAh = 0.0) }
-        assertThrows(IllegalArgumentException::class.java) { plan(testedAh = 2847.0) }
+    fun `capacities outside the accepted range are refused, its ends are not`() {
+        assertEquals(2400, plan(testedAh = 24.0).raw(JbdSetting.DESIGN_CAPACITY))
+        assertEquals(3300, plan(testedAh = 33.0).raw(JbdSetting.DESIGN_CAPACITY))
+        assertEquals(1490, plan(pack = PackModel.V60_23AH, testedAh = 14.9).raw(JbdSetting.DESIGN_CAPACITY))
+        listOf(0.0, 2.85, 23.99, 33.01, 285.0, Double.NaN).forEach { testedAh ->
+            assertThrows(testedAh.toString(), IllegalArgumentException::class.java) { plan(testedAh = testedAh) }
+        }
     }
 
     @Test
@@ -51,7 +52,7 @@ class WritePlanTest {
     @Test
     fun `read-only guard - no plan ever writes a setting its profile doesn't allow`() {
         PackModel.entries.forEach { pack ->
-            val written = plan(pack = pack).writes.map { it.setting }.toSet()
+            val written = plan(pack = pack, testedAh = pack.expectedAh.start).writes.map { it.setting }.toSet()
             assertTrue(pack.label, written.all { it in profile.writable })
             assertTrue(pack.label, written.none { it in BmsModelProfile.NEVER_WRITTEN })
             assertEquals(pack.preset.values.size + 3, written.size)

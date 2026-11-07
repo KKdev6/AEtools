@@ -107,6 +107,16 @@ class PresetsTest {
     }
 
     @Test
+    fun `accepted capacity is the card's range plus and minus 4 Ah`() {
+        assertEquals(14.9..23.7, PackModel.V60_23AH.acceptedAh)
+        assertEquals(19.9..28.9, PackModel.V60_27AH.acceptedAh)
+        assertEquals(24.0..33.0, PackModel.V60_32AH.acceptedAh)
+        assertEquals(28.0..37.2, PackModel.V60_36AH.acceptedAh)
+        assertEquals(32.0..41.4, PackModel.V60_41AH.acceptedAh)
+        assertEquals(listOf("23Ah", "27Ah", "32Ah", "36Ah", "41Ah"), PackModel.entries.map { it.size })
+    }
+
+    @Test
     fun `the SP17S005 is recognised only with its board string and the new protocol`() {
         assertEquals(BmsModels.SP17S005, BmsModels.identify("SP17S005P17S50A", 1))
         assertEquals(null, BmsModels.identify("SP17S005P17S50A", 0))

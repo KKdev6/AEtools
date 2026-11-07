@@ -270,26 +270,33 @@ Two presets. Each records its card revision, and the log sheet stores it with ev
 | AveFullVolt / AveEmptyVolt | 4.08 / 2.80 V | 4.13 / 2.80 V |
 | SOC 100…10 % (V per cell) | 4.09 4.03 3.96 3.89 3.82 3.75 3.68 3.58 3.45 3.30 | 4.14 4.06 3.99 3.92 3.84 3.77 3.69 3.60 3.46 3.31 |
 
-Per pack, typed in by the operator: **design capacity and cycle capacity = the Ah this pack gave on test** (DSF40 discharge). The app checks it against the expected range for the model and warns outside it: 23Ah 18.9–19.7, 27Ah 23.9–24.9, 32Ah 28.0–29.0, 36Ah 32.0–33.2, 41Ah 36.0–37.4 Ah (at 15 A). Staff choose the pack model (23 / 27 / 32 / 36 / 41Ah); the model picks the preset and the expected range.
+Per pack, typed in by the operator: **design capacity and cycle capacity = the Ah this pack gave on test** (DSF40 discharge). The card's expected ranges are 23Ah 18.9–19.7, 27Ah 23.9–24.9, 32Ah 28.0–29.0, 36Ah 32.0–33.2, 41Ah 36.0–37.4 Ah (at 15 A). Owner decision, 2026-11-07: the app accepts the card's range ±4 Ah (23Ah 14.9–23.7, 27Ah 19.9–28.9, 32Ah 24.0–33.0, 36Ah 28.0–37.2, 41Ah 32.0–41.4 Ah), and outside it the operator can't continue ("32Ah packs must be 24.0–33.0 Ah."). There is no warning inside it. Staff choose the pack model (23 / 27 / 32 / 36 / 41Ah); the model picks the preset and the accepted range.
 
 Preset values live in code, are reviewed like code, and have unit tests that encode them to the exact bytes. Staff cannot edit them in the app.
 
 ### Apply flow
 
-Connect → identify the BMS model → choose pack model → enter pack number and tested Ah → screen listing every setting, current value → new value → read and keep a backup of all current values → apply → read everything back and compare → ask the operator to power-cycle the BMS and wait → reconnect and read everything again → checklist → save the log entry → reminder: "Now bind this pack in the JBD app."
+Connect (scan the pack's QR label or tap the BMS in the list) → identify the BMS model → choose pack model → enter pack number and tested Ah → screen listing every setting, current value → new value → read and keep a backup of all current values → apply → read everything back and compare → checklist → save the log entry → reminder: "Now bind this pack in the JBD app."
 
 - Discharge over current must read back as 60 A. If it reads 40 A: **"This is a 40 A board. Do not ship."**
 - Any mismatch on read-back fails the pack and lists the settings that didn't stick.
+- Owner decision, 2026-11-07: no power-cycle step. The read-back runs on the same connection, so it shows what the BMS reports then, not what it holds after a restart. The one power-cycle instruction left: after a stopped write, "If the link dropped, power-cycle the BMS before trying again", because the board may still be in settings mode.
+- QR connect works as in the customer app ("QR connect" above) and shares its `core/qr` code. A found BMS goes to identify and pack details; nothing is remembered between packs.
+- The board list keeps each BMS in the order it was first heard, so the cards don't move; only the dBm number updates.
 
 ### Checklist (automatic where the app can measure it)
 
-Automatic: 16 cells; every enabled temperature sensor at room temperature ±3 °C; all values read back after the power-cycle; balance set to charge balance. Live cell delta is shown; at end of charge it must be 15 mV or less (over 30 mV: top-balance with the NEEY).
+Automatic: 16 cells; every enabled temperature sensor at room temperature ±3 °C; all values read back after writing; balance set to charge balance. Live cell delta is shown.
 
-Ticked by the operator: J2 then J1 plugged within 5 s; protection counts reset; 80 A DC fuse fitted; charger output in range (23Ah 65.5–65.7 V, 27–41Ah 66.3–66.5 V); balance leads and sensors secured.
+Typed by the operator: name (remembered), resistance, and end-of-charge delta, which must be 15 mV or less: over 15 mV fails the pack, and over 30 mV also says to top-balance with the NEEY.
+
+Owner decision, 2026-11-07: the app no longer asks the operator to tick the card's manual checks (J2 then J1 plugged, protection counts reset, 80 A DC fuse, charger output, leads secured) and doesn't record them.
 
 ### Log sheet
 
-One row per pack: date and time, operator, pack number, pack model, BMS model and MAC, preset and card revision, tested Ah, resistance (typed in), end-of-charge delta, each checklist result, pass/fail, and the settings read back. Kept on the phone and exported as CSV.
+One row per pack that reaches the checklist: date and time, operator, pack number, pack model, BMS model and MAC, preset and card revision, tested Ah, resistance (typed in), end-of-charge delta, each automatic check result, pass/fail, and the settings read back. A pack that stops at writing or read-back gets no row (owner decision, 2026-11-07). Kept on the phone and exported as CSV.
+
+Files: new packs go to `files/pack-log-v2.csv`. A version that changes the columns starts a new file; `pack-log.csv` is the file from before 0.4. The Log sheet screen lists each CSV with Share and Delete; Delete asks first, because a deleted file can't be recovered.
 
 ### Binding
 
@@ -315,6 +322,9 @@ The simulated JBD board (debug builds) gains write support: register store, sett
 - **F4. Checklist and log sheet.** Checklist screen, log storage, CSV export.
   - Built: after the pass, **Next: checklist** reads 0x03/0x04 live (the same read requests as the customer app) and checks 16 cells, temperature sensors at room temperature (each within ±3 °C of the sensors' average), all settings correct after the power-cycle, and charge balance on; it shows the live cell delta. The operator ticks the card's manual checks (charger range per pack model) and any set-by-hand items, and types operator (remembered in DataStore), resistance and end-of-charge delta (≤ 15 mV passes; over 30 mV says to top-balance with the NEEY). Saving appends one row to `files/pack-log.csv` (fixed columns, one per setting, so files line up), pass or fail, then says to bind in the JBD app. **Log sheet** on the first screen lists packs and shares the CSV through Android's share sheet (FileProvider). 137 unit tests pass.
   - Tried by the owner on the real test pack (2026-10-28): PASS, all four automatic checks OK (16 cells; 28.5 / 26.6 / 26.5 °C; settings correct after the power-cycle; function bits 0x000E), live delta 8 mV, and the shared CSV holds every read-back value matching the card. After that: cell count and balance accuracy are written as `16` and `15 mV` in the CSV and on screen, and a new log file starts with a UTF-8 byte-order mark so Excel shows °C, mΩ and – correctly (version 0.2).
+- **F5. Simpler flow, QR, log files (version 0.4, owner's change list, 2026-11-07).** No power-cycle step, no operator ticks, accepted Ah range, cards that stay still, QR connect, Share and Delete per CSV (details in the sections above). `flow/QrFinder` is the QR search; `ui/ScannedBoard` keeps the list's order. The customer app's code wasn't touched.
+  - Tested: 157 unit tests pass; the debug build was run on the emulator with the simulated board (Ah limit, read-back, checks, delta rule, each fault, log files and delete); the release APK updated over 0.3 with the same key and its QR scanner opened and closed.
+  - Not yet tried on hardware: a real pack through the new flow (the live read now comes straight after the save, on the same connection), a real QR scan in this app, and the steady list with real boards advertising.
 
 ### Getting the app to staff (owner decision, 2026-10-28)
 
@@ -327,7 +337,7 @@ The simulated JBD board (debug builds) gains write support: register store, sett
 
 The owner sends the new card as a PDF. Then:
 
-1. **Same BMS model (SP17S005)**, e.g. a new pack family or a new revision: add or update the presets in `factory/model/Presets.kt` (one `Preset` per column of the card, with its `cardRevision`) and the `PackModel` entries (label, preset, expected capacity range), then the charger range in `ManualCheck.chargerRange` and any card checks that differ. A new revision replaces the old preset values; the log sheet keeps the revision each pack was set with.
+1. **Same BMS model (SP17S005)**, e.g. a new pack family or a new revision: add or update the presets in `factory/model/Presets.kt` (one `Preset` per column of the card, with its `cardRevision`) and the `PackModel` entries (label, preset, expected capacity range; the accepted range follows from it). A new revision replaces the old preset values; the log sheet keeps the revision each pack was set with.
 2. **New BMS model** (a different board string from register 0x05): also add a `BmsModelProfile` in `BmsModels`. Before writing to it, get from the owner: the board string (the factory app's Log shows it), and one Bluetooth HCI snoop log of the JBD app reading the parameter pages and changing one setting, to confirm the protocol, read groups and addresses. Ask whether it has a password/key lock.
 3. Card items the board can't take over Bluetooth go in `setByHand`. Never add Level2 OC, short circuit, cell count or NTC bits to `writable`.
 4. Unit tests: each new preset's values encoded to exact register values (like `PresetsTest`), and every new card item covered. Build, run all tests, raise `versionCode`/`versionName`, and tell the owner to send the new release APK to staff.

@@ -21,7 +21,6 @@ data class PackLogEntry(
     val endOfChargeDeltaMv: Int?,
     val liveDeltaMv: Int?,
     val auto: List<AutoCheck>,
-    val ticked: Set<ManualCheck>,
     val setByHand: List<String>,
     val setByHandDone: Set<String>,
     val passed: Boolean,
@@ -41,8 +40,7 @@ object PackLogCsv {
     private const val AUTO_CHECKS = 4
 
     val header: List<String> =
-        FIXED + (1..AUTO_CHECKS).map { "Auto check $it" } + ManualCheck.entries.map { it.label } + "Set by hand" +
-            JbdSetting.entries.map { it.label }
+        FIXED + (1..AUTO_CHECKS).map { "Auto check $it" } + "Set by hand" + JbdSetting.entries.map { it.label }
 
     fun row(entry: PackLogEntry): List<String> {
         val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(entry.time))
@@ -55,7 +53,6 @@ object PackLogCsv {
             entry.endOfChargeDeltaMv?.toString().orEmpty(), entry.liveDeltaMv?.toString().orEmpty(),
             if (entry.passed) "PASS" else "FAIL", entry.problems.joinToString("; "),
         ) + auto +
-            ManualCheck.entries.map { if (it in entry.ticked) "yes" else "no" } +
             entry.setByHand.joinToString("; ") { "$it: ${if (it in entry.setByHandDone) "done" else "not done"}" } +
             JbdSetting.entries.map { setting -> entry.readBack[setting]?.let(setting::format).orEmpty() }
     }
@@ -91,7 +88,7 @@ object PackLogCsv {
 /** A short line per logged pack, newest first, for the log sheet screen. */
 data class LoggedPack(val date: String, val packNumber: String, val packModel: String, val result: String, val operator: String)
 
-/** The log sheet file in app storage. Appends only: nothing in the app deletes rows. */
+/** One log sheet file in app storage. Appends only: staff can delete a whole file, never single rows. */
 class PackLogStore(val file: File) {
     @Synchronized
     fun append(entry: PackLogEntry) {
@@ -107,8 +104,38 @@ class PackLogStore(val file: File) {
     @Synchronized
     fun packs(): List<LoggedPack> {
         if (!file.exists()) return emptyList()
-        return file.readLines().drop(1).filter { it.isNotBlank() }.map(PackLogCsv::parse).map {
+        return file.readLines().drop(1).filter { it.isNotBlank() }.map(PackLogCsv::parse).filter { it.size > 12 }.map {
             LoggedPack(date = it[0], operator = it[1], packNumber = it[2], packModel = it[3], result = it[12])
         }.reversed()
+    }
+}
+
+/** One CSV file on the phone, as the log sheet screen lists it. [current] is the one new packs go to. */
+data class LogFile(val file: File, val current: Boolean, val packs: Int, val passed: Int)
+
+/**
+ * Every log sheet file in [dir]. A version that changes the columns starts a new current file, so
+ * rows with different columns never share a file; the older files stay until staff delete them.
+ */
+class PackLogFiles(private val dir: File) {
+    val current = PackLogStore(dir.resolve(CURRENT_NAME))
+
+    /** The current file first (if it exists yet), then older ones, newest first. */
+    fun list(): List<LogFile> {
+        val files = dir.listFiles { file -> file.isFile && file.name.startsWith("pack-log") && file.name.endsWith(".csv") }.orEmpty()
+        return files.sortedWith(compareBy<File> { it.name != CURRENT_NAME }.thenByDescending { it.lastModified() }).map { file ->
+            val packs = if (file == current.file) current.packs() else PackLogStore(file).packs()
+            LogFile(file, current = file == current.file, packs = packs.size, passed = packs.count { it.result == "PASS" })
+        }
+    }
+
+    /** Deletes a file that [list] returned; anything else is left alone. True if it is gone. */
+    fun delete(file: File): Boolean = synchronized(current) {
+        list().any { it.file == file } && file.delete()
+    }
+
+    private companion object {
+        /** `pack-log.csv` is the file from before version 0.4, with the operator's tick columns. */
+        const val CURRENT_NAME = "pack-log-v2.csv"
     }
 }

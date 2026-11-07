@@ -13,6 +13,7 @@ import androidx.core.content.FileProvider
 import com.anantenergies.bms.factory.ui.FactoryApp
 import com.anantenergies.bms.factory.ui.FactoryViewModel
 import com.anantenergies.bms.ui.theme.AeTheme
+import java.io.File
 
 class FactoryActivity : ComponentActivity() {
     private val vm: FactoryViewModel by viewModels()
@@ -35,9 +36,8 @@ class FactoryActivity : ComponentActivity() {
         }
     }
 
-    /** Hands the CSV to Android's share sheet (email, Drive, WhatsApp…). */
-    private fun shareLogSheet() {
-        val file = vm.logSheet.file
+    /** Hands one CSV to Android's share sheet (email, Drive, WhatsApp…). */
+    private fun shareLogSheet(file: File) {
         if (!file.exists()) {
             Toast.makeText(this, "No packs logged yet", Toast.LENGTH_SHORT).show()
             return

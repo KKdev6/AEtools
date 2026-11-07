@@ -100,7 +100,7 @@ class PresetApplier(private val board: BoardChannel) {
         return verify(plan)
     }
 
-    /** Reads everything back and compares it with [plan]; also used after the power-cycle. */
+    /** Reads everything back and compares it with [plan]. */
     suspend fun verify(plan: WritePlan): ApplyResult {
         val readBack = readAll(plan.profile)
             ?: return ApplyResult.Failed(ApplyResult.Stage.READ_BACK, null, "Couldn't read the settings back", saved = true)

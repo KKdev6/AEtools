@@ -42,13 +42,18 @@ fun ApplyingScreen(step: Step.Applying) {
 
 /** Straight after writing: the first read-back, or why it stopped. */
 @Composable
-fun AppliedScreen(step: Step.Applied, onPowerCycle: () -> Unit, onReadBack: () -> Unit, onRetry: () -> Unit, onDone: () -> Unit) {
+fun AppliedScreen(step: Step.Applied, onChecklist: () -> Unit, onReadBack: () -> Unit, onRetry: () -> Unit, onDone: () -> Unit) {
     ResultColumn {
         when (val result = step.result) {
             is ApplyResult.Applied -> {
-                ReadBackSummary(result, total = step.plan.writes.size, afterRestart = false)
+                ReadBackSummary(result, total = step.plan.writes.size)
                 if (result.passed) {
-                    PrimaryButton("Next: power-cycle the BMS", onPowerCycle, Modifier.fillMaxWidth())
+                    MessageCard(
+                        "Pack ${step.details.packNumber}: settings verified",
+                        listOf("Next: the checks before sealing the pack."),
+                        Tone.OK,
+                    )
+                    PrimaryButton("Next: checklist", onChecklist, Modifier.fillMaxWidth())
                 } else {
                     OutlineButton("Read the BMS again and retry", onRetry, Modifier.fillMaxWidth())
                 }
@@ -67,61 +72,7 @@ fun AppliedScreen(step: Step.Applied, onPowerCycle: () -> Unit, onReadBack: () -
 }
 
 @Composable
-fun PowerCycleScreen(onVerify: () -> Unit) {
-    ResultColumn {
-        MessageCard(
-            "Power-cycle the BMS",
-            listOf(
-                "1. Disconnect the BMS from the battery (or unplug J1) for 10 seconds.",
-                "2. Connect it again and wake it (load or charger).",
-                "3. Tap the button below. The app reconnects and reads every setting again.",
-            ),
-            Tone.NEUTRAL,
-        )
-        PrimaryButton("BMS restarted: check the settings", onVerify, Modifier.fillMaxWidth())
-    }
-}
-
-/** After the power-cycle: the final verdict for this pack. */
-@Composable
-fun VerifiedScreen(step: Step.Verified, onRetryVerify: () -> Unit, onRetry: () -> Unit, onChecklist: () -> Unit, onDone: () -> Unit) {
-    ResultColumn {
-        val result = step.result
-        when {
-            result == null -> {
-                MessageCard(
-                    "Couldn't reach the BMS",
-                    listOf("Make sure it is connected and awake, then try again."),
-                    Tone.WARNING,
-                )
-                PrimaryButton("Try again", onRetryVerify, Modifier.fillMaxWidth())
-            }
-            result is ApplyResult.Applied -> {
-                ReadBackSummary(result, total = step.plan.writes.size, afterRestart = true)
-                if (result.passed) {
-                    MessageCard(
-                        "Pack ${step.details.packNumber}: settings verified",
-                        listOf("Next: the checks before sealing the pack."),
-                        Tone.OK,
-                    )
-                    PrimaryButton("Next: checklist", onChecklist, Modifier.fillMaxWidth())
-                } else {
-                    OutlineButton("Read the BMS again and retry", onRetry, Modifier.fillMaxWidth())
-                }
-            }
-            result is ApplyResult.Failed -> {
-                FailureCard(result)
-                PrimaryButton("Try again", onRetryVerify, Modifier.fillMaxWidth())
-            }
-        }
-        if (result !is ApplyResult.Applied || !result.passed) {
-            OutlineButton("Start over with another BMS", onDone, Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-private fun ReadBackSummary(result: ApplyResult.Applied, total: Int, afterRestart: Boolean) {
+private fun ReadBackSummary(result: ApplyResult.Applied, total: Int) {
     val rating = result.wrongBoardRating
     if (rating != null) {
         MessageCard(
@@ -131,11 +82,7 @@ private fun ReadBackSummary(result: ApplyResult.Applied, total: Int, afterRestar
         )
     }
     if (result.mismatches.isEmpty()) {
-        MessageCard(
-            if (afterRestart) "All $total settings still correct after the restart" else "All $total settings written and read back",
-            emptyList(),
-            Tone.OK,
-        )
+        MessageCard("All $total settings written and read back", emptyList(), Tone.OK)
     } else {
         MessageCard(
             "${result.mismatches.size} setting(s) didn't stick. Do not ship.",

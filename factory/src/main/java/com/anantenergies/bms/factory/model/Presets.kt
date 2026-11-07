@@ -1,6 +1,7 @@
 package com.anantenergies.bms.factory.model
 
 import com.anantenergies.bms.factory.model.JbdSetting.*
+import kotlin.math.roundToLong
 
 /**
  * A fixed set of settings for one BMS model, from one revision of a settings card. Values are in
@@ -29,7 +30,7 @@ data class Preset(
 enum class PackModel(
     val label: String,
     val preset: Preset,
-    /** Expected capacity at 15 A, from the settings card. Outside it the app warns. */
+    /** Expected capacity at 15 A, from the settings card. */
     val expectedAh: ClosedFloatingPointRange<Double>,
 ) {
     V60_23AH("60V 23Ah (16S5P)", Presets.V60_23AH, 18.9..19.7),
@@ -37,6 +38,21 @@ enum class PackModel(
     V60_32AH("60V 32Ah (16S7P)", Presets.V60_27_41AH, 28.0..29.0),
     V60_36AH("60V 36Ah (16S8P)", Presets.V60_27_41AH, 32.0..33.2),
     V60_41AH("60V 41Ah (16S9P)", Presets.V60_27_41AH, 36.0..37.4),
+    ;
+
+    /** "32Ah" from "60V 32Ah (16S7P)". */
+    val size: String get() = label.split(' ')[1]
+
+    /** The tested capacities the app accepts: the card's range, ±4 Ah. Anything else can't go on. */
+    val acceptedAh: ClosedFloatingPointRange<Double>
+        get() = tenths(expectedAh.start - AH_TOLERANCE)..tenths(expectedAh.endInclusive + AH_TOLERANCE)
+
+    private companion object {
+        const val AH_TOLERANCE = 4.0
+
+        /** Without this, 18.9 − 4 is 14.899999…, which would refuse an exact 14.9. */
+        fun tenths(ah: Double) = (ah * 10).roundToLong() / 10.0
+    }
 }
 
 /** Settings card "60V NMC BMS Settings Card — SP17S005", Rev 4.0. */

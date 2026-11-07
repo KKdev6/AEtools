@@ -38,9 +38,8 @@ object FactoryDev {
         }
     }
 
-    fun powerCycle(address: String) {
-        if (address == ADDRESS) board.powerCycle()
-    }
+    /** A QR code holding the simulated board's address connects to it, so the QR flow runs without hardware. */
+    fun simulatedBoardIn(qrText: String): Board? = simulatedBoard?.takeIf { qrText.contains(ADDRESS, ignoreCase = true) }
 
     /** Fault picker for the simulated board, shown under the board list. */
     @Composable
