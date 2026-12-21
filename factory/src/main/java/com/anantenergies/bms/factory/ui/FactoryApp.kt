@@ -66,6 +66,20 @@ private fun StepScreen(step: Step, vm: FactoryViewModel) {
         }
         is Step.EnterDetails -> DetailsScreen(step, onReview = vm::review, onCancel = vm::reset)
         is Step.Reading -> Busy("Reading the BMS", "Reading every current setting. Nothing is written yet.")
+        is Step.WrongCellCount -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val want = step.profile.cellCount
+            MessageCard(
+                "Wrong cell count: nothing was written",
+                listOf(
+                    if (step.cells == null) "This BMS didn't say how many cells it is set to; these settings are for $want."
+                    else "This BMS is set to ${step.cells} cells; these settings are for $want.",
+                    "Set the cell count to $want in the JBD app (and check the balance wires), then tap Try again.",
+                ),
+                Tone.ERROR,
+            )
+            PrimaryButton("Try again", vm::retry, Modifier.fillMaxWidth())
+            OutlineButton("Scan next pack", vm::scanNextPack, Modifier.fillMaxWidth())
+        }
         is Step.Review -> ReviewScreen(step, onApply = vm::apply, onEdit = vm::editDetails)
         is Step.Applying -> ApplyingScreen(step)
         is Step.Applied -> AppliedScreen(step, onReadBack = vm::readBack, onRetry = vm::retry, onScanNext = vm::scanNextPack)

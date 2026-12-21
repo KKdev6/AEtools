@@ -12,6 +12,7 @@ import com.anantenergies.bms.factory.checklist.AutoCheck
 import com.anantenergies.bms.factory.checklist.Checklist
 import com.anantenergies.bms.factory.checklist.LiveReading
 import com.anantenergies.bms.factory.model.BmsModelProfile
+import com.anantenergies.bms.factory.model.JbdSetting
 import com.anantenergies.bms.factory.model.PackModel
 import com.anantenergies.bms.factory.protocol.GattBoardChannel
 import kotlinx.coroutines.CancellationException
@@ -39,6 +40,12 @@ sealed interface Step {
     data class EnterDetails(val board: Board, val profile: BmsModelProfile, val boardName: String, val previous: PackModel? = null) : Step
 
     data class Reading(val board: Board) : Step
+
+    /**
+     * The BMS is set to a cell count the presets aren't for ([cells] is null if it didn't say).
+     * Found before the review, so nothing was written; the link is closed so staff can fix it in the JBD app.
+     */
+    data class WrongCellCount(val board: Board, val profile: BmsModelProfile, val cells: Int?) : Step
 
     data class Review(val board: Board, val plan: WritePlan) : Step
 
@@ -102,6 +109,14 @@ class FactorySession(
             _step.value = Step.ConnectFailed(current.board, "Couldn't read the BMS settings. Nothing was written. Tap Log to see which read failed.")
             return
         }
+        // Found 2026-11-05: a board set to 11 cells got the 16S preset written. Stop before anything is written.
+        val cells = backup[JbdSetting.CELL_COUNT]
+        if (cells != current.profile.cellCount) {
+            log?.info("Cell count is $cells, presets are for ${current.profile.cellCount}: nothing written")
+            close()
+            _step.value = Step.WrongCellCount(current.board, current.profile, cells)
+            return
+        }
         val plan = WritePlan.create(current.profile, pack, backup)
         log?.info("Plan: ${pack.label}, ${plan.writes.count { it.changes }} of ${plan.writes.size} settings change")
         _step.value = Step.Review(current.board, plan)
@@ -150,6 +165,7 @@ class FactorySession(
         val board = when (val current = _step.value) {
             is Step.Applied -> current.board
             is Step.ConnectFailed -> current.board
+            is Step.WrongCellCount -> current.board
             else -> return
         }
         close()

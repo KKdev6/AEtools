@@ -83,7 +83,8 @@ object BmsModels {
         id = "SP17S005",
         boardPrefix = "SP17S005",
         chipType = 1,
-        // MOS high temperature (address 202) is refused by the real board (status 82), so it's set by hand.
+        // MOS high temperature (address 202) is refused by the real board (status 82): the board has no such
+        // setting (owner, 2026-10-28), so the app neither reads nor writes it.
         writable = JbdSetting.entries.toSet() - BmsModelProfile.NEVER_WRITTEN - JbdSetting.MOS_HIGH_TEMP,
         readOnly = BmsModelProfile.NEVER_WRITTEN,
         // The JBD app v2.0.1's reads (BaseParamProtocol), all answered by the real board (2026-10-28 log).

@@ -66,6 +66,13 @@ class SimulatedSettingsBoard(var fault: SettingsFault = SettingsFault.NONE, init
     @Synchronized
     fun stored(address: Int): Int? = stored[address]
 
+    /** A board set to [count] cells, with that many cells reporting live (e.g. 11 on a 16S pack). */
+    @Synchronized
+    fun setCellCount(count: Int) {
+        stored[JbdSetting.CELL_COUNT.address] = count
+        cells = List(count) { 4130 + it % 3 }
+    }
+
     @get:Synchronized
     val settingsMode: Boolean get() = inSettingsMode
 

@@ -80,6 +80,7 @@ fun Step.title(): String = when (this) {
     is Step.UnknownBoard -> "Unknown BMS"
     is Step.EnterDetails -> "Pack model"
     is Step.Reading -> "Reading the BMS"
+    is Step.WrongCellCount -> "Wrong cell count"
     is Step.Review -> "Review before writing"
     is Step.Applying -> "Writing settings"
     is Step.Applied -> "Stopped"

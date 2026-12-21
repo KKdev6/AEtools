@@ -56,6 +56,29 @@ class FactorySessionTest {
     }
 
     @Test
+    fun `a board set to 11 cells is stopped before the review and nothing is written`() = runTest {
+        board.setCellCount(11)
+        val session = session()
+        session.connect(device)
+        session.review(pack)
+        val stopped = session.step.value as Step.WrongCellCount
+        assertEquals(11, stopped.cells)
+        assertEquals(16, stopped.profile.cellCount)
+
+        session.apply()
+        assertTrue(session.step.value is Step.WrongCellCount)
+        assertFalse(board.settingsMode)
+        assertEquals(3900, board.stored(JbdSetting.BALANCE_VOLTAGE.address))
+        assertEquals(4250, board.stored(JbdSetting.CELL_HIGH.address))
+
+        // Fixed in the JBD app: trying again reads the board afresh and goes on.
+        board.setCellCount(16)
+        session.retry()
+        session.review(pack)
+        assertTrue(session.step.value is Step.Review)
+    }
+
+    @Test
     fun `refused write shows the failure and retry starts from a fresh read`() = runTest {
         board.fault = SettingsFault.REFUSE_WRITE
         val session = session()
