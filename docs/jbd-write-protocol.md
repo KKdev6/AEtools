@@ -35,6 +35,9 @@ Same framing and checksum as the read requests: checksum = `0x10000 − sum(byte
   51 cell OV (51 confirmed: changing the cell overvoltage delay wrote address `0x33`).
 - Function bits (address 29): `0x0006` = static balance, `0x000E` = charge balance. So bit 3 (`0x08`) is
   charge balance, bit 2 (`0x04`) balance on, bit 1 (`0x02`) load detect. Change only bit 3 (read-modify-write).
+  Not seen on a board yet: the JBD app v2.0.1 decodes the word low bit first in the order switch (bit 0),
+  load detect, balance, balance mode, LED, LED count, RTC (bit 6), FCC (bit 7), charge handshake, GPS,
+  buzzer (`fd()` and the `ld` list in its `BaseParamProtocol`). The DB20SA02 profile clears bit 0 and sets bit 6.
 - NTC enable bits (address 30) read `0x0007`: three sensors enabled.
 - Second real-board log (2026-10-28, factory app): every read group of the JBD app is answered (0–1, 2–3, 8–15,
   16–23, 24–25, 26–27, 29–30, 31, 34–37, 38–39, 40–43, 44–47, 48–51, 52–55, 106–111) except 202–203. The values
@@ -107,3 +110,36 @@ otherwise, so the card's CellHighVolt values make it read NMC.
 
 The factory app can therefore write to an SP17S005 whether or not it is bound. The settings stay until
 something writes them again; binding only stops other people from doing that with the JBD app.
+
+## DB20SA02 capture (2026-12-20)
+
+HCI snoop log of the JBD app v2.0.1 on a new DB20SA02 (board string `DB20SA02L2050A`, module name
+`512-260709-034419`), 19:45–19:48 IST. Owner's raw files: `~/Desktop/DB_app_raw/`.
+
+- Chip-type probe `DD A5 00 00 00 00 77` → `DD 00 00 02 00 01 FF FD 77`: chip type 1 (new protocol), as on the SP17S005.
+- Register 0x05 → `DD 05 00 0E 44 42 32 30 53 41 30 32 4C 32 30 35 30 41 FC C0 77` = `DB20SA02L2050A`.
+- Settings mode, writes and save use exactly the SP17S005's frames (`DD 5A 00 02 56 78 FF 30 77`,
+  `DD 5A FA 05 <addr> 01 <value> <chk> 77`, `DD 5A 01 02 28 28 FF AD 77`), with the same replies. No password
+  was asked for or needed.
+- As it arrived: function bits `0x0007` (switch on, load detect, balance on, static balance, RTC off), cell high
+  3.750 V (address 20), hardware cell low 2.000 V (address 39), design capacity 50.00 Ah (address 0).
+- Reads the JBD app made, all answered: 0, 20, 29, 39 (one register each), 16–23 (8), 48–51 (4), 38–39 (2).
+  Only the Voltage page was opened, so the other read groups weren't exercised.
+- Writes, all accepted and saved: 19:46:24 JBD's own NMC defaults in one batch (20–23, 16–19, 26, 2, 3, 38, 39,
+  SOC table 111/106/34/107/35/108/36/109/37/110: cell 4.25 / 4.15 / 2.80 / 3.00 V, pack 68.00 / 66.40 / 44.80 /
+  48.00 V, balance 3.90 V, hardware 4.35 / 2.50 V), the JBD quick setting or "Switch to NMC"; 19:46:45 capacity
+  32 Ah: address 0 = 3200, 155 = 0, 1 = 2560 (80 %), 112 = 3200, 156 = 0; 19:47:27 and 19:47:53 the owner's
+  test, cell high delay (address 51) 3 s then 2 s, read back as such.
+- Addresses the factory app doesn't use: 112 is "full capacity" and 155 / 156 the high words of design and full
+  capacity (the JBD app's `fullCap`, `normCapHigh`, `fullCapHigh`). When design capacity is set, the JBD app
+  writes cycle capacity = 80 % of it and full capacity = it.
+- Register 0x06 (the clock) was asked four times and never answered, possibly because RTC was off.
+- The module answered the `FF AA 19` capability query (`FF AA 19 05 00 04 00 01 00 23`), which the SP17S005's
+  didn't, so this module can probably hold a password or key. None was set on the new board.
+- BMS clock (from the JBD app v2.0.1, `synchronizationBMSRTC`): on connect it reads register 0x06; if the board
+  answers with 6 BCD bytes (seconds, minutes, hours, day, month, year − 2000) and that is 30 minutes or more off
+  the phone, it writes `DD 5A E3 07 06 <s> <m> <0x80|h> <d> <M> <y> <chk> 77` (BCD), or `DD 5A E3 04 <unix time>`
+  on modules that report timestamp support (`FF AA 19` status bits 4–7). The DB20SA02's module reports none
+  (`FF AA 19` status `00`: no key, no password, no timestamp). There is no date/time option in its pages.
+- First real pack (owner, 2026-12-20/21): the factory app's write and read-back passed, the JBD app's pages matched
+  the card (Function: Switch off, RTC on), and the settings survived a power-cycle.

@@ -56,12 +56,19 @@ object Checklist {
                 if (verified.passed) "All correct" else "${verified.mismatches.size} wrong",
             ),
             AutoCheck(
-                "Charge balance on",
-                functions != null && functions and JbdSetting.BALANCE_ON != 0 && functions and JbdSetting.CHARGE_BALANCE != 0,
+                functionsLabel(profile),
+                functions != null && functions and profile.functionBitsOn == profile.functionBitsOn && functions and profile.functionBitsOff == 0,
                 if (functions == null) "Not read" else "Function bits 0x%04X".format(Locale.ROOT, functions),
             ),
         )
     }
+
+    /** "Charge balance on", plus "Switch off" and "RTC on" on boards whose card asks for them. */
+    private fun functionsLabel(profile: BmsModelProfile): String = buildList {
+        add("Charge balance on")
+        if (profile.functionBitsOff and JbdSetting.SWITCH != 0) add("Switch off")
+        if (profile.functionBitsOn and JbdSetting.RTC != 0) add("RTC on")
+    }.joinToString(", ")
 
     /** What still stops the pack from passing; empty when it passes. */
     fun problems(auto: List<AutoCheck>, input: ChecklistInput, setByHand: List<String>): List<String> = buildList {

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.anantenergies.bms.factory.apply.ApplyResult
 import com.anantenergies.bms.factory.apply.Mismatch
 import com.anantenergies.bms.factory.flow.Step
+import com.anantenergies.bms.factory.model.BmsModelProfile
 import com.anantenergies.bms.ui.components.OutlineButton
 import com.anantenergies.bms.ui.components.PrimaryButton
 import com.anantenergies.bms.ui.theme.AeTheme
@@ -46,7 +47,7 @@ fun AppliedScreen(step: Step.Applied, onChecklist: () -> Unit, onReadBack: () ->
     ResultColumn {
         when (val result = step.result) {
             is ApplyResult.Applied -> {
-                ReadBackSummary(result, total = step.plan.writes.size)
+                ReadBackSummary(result, total = step.plan.writes.size, profile = step.plan.profile)
                 if (result.passed) {
                     MessageCard(
                         "Pack ${step.details.packNumber}: settings verified",
@@ -72,7 +73,7 @@ fun AppliedScreen(step: Step.Applied, onChecklist: () -> Unit, onReadBack: () ->
 }
 
 @Composable
-private fun ReadBackSummary(result: ApplyResult.Applied, total: Int) {
+private fun ReadBackSummary(result: ApplyResult.Applied, total: Int, profile: BmsModelProfile) {
     val rating = result.wrongBoardRating
     if (rating != null) {
         MessageCard(
@@ -86,7 +87,7 @@ private fun ReadBackSummary(result: ApplyResult.Applied, total: Int) {
     } else {
         MessageCard(
             "${result.mismatches.size} setting(s) didn't stick. Do not ship.",
-            result.mismatches.map { it.line() },
+            result.mismatches.map { it.line(profile) },
             Tone.ERROR,
         )
     }
@@ -104,7 +105,8 @@ private fun FailureCard(result: ApplyResult.Failed) {
     MessageCard("Stopped", lines, Tone.ERROR)
 }
 
-private fun Mismatch.line() = "${setting.label}: should be ${setting.describe(expected)}, reads ${setting.describe(actual)}"
+private fun Mismatch.line(profile: BmsModelProfile) =
+    "${setting.label}: should be ${setting.describe(expected, profile)}, reads ${setting.describe(actual, profile)}"
 
 @Composable
 private fun ResultColumn(content: @Composable () -> Unit) {

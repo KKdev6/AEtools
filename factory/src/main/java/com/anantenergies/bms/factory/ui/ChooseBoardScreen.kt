@@ -146,8 +146,8 @@ private fun BoardList(vm: FactoryViewModel) {
                 Switch(checked = showOthers, onCheckedChange = { showOthers = it })
             }
         }
-        FactoryDev.simulatedBoard?.let { simulated ->
-            item { BoardRow(simulated, rssi = null, recognised = true, onClick = { vm.connect(simulated) }) }
+        items(FactoryDev.simulatedBoards) { simulated ->
+            BoardRow(simulated, rssi = null, recognised = true, onClick = { vm.connect(simulated) })
         }
         if (shown.isEmpty()) {
             item {

@@ -81,6 +81,8 @@ class FactorySession(
     private val log: TrafficLog?,
     private val logSheet: PackLogSink = PackLogSink {},
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Debug builds only: also write to BMS models not yet confirmed on hardware. */
+    private val allowUnconfirmedBoards: Boolean = false,
 ) {
     private val _step = MutableStateFlow<Step>(Step.ChooseBoard)
     val step: StateFlow<Step> = _step.asStateFlow()
@@ -215,7 +217,7 @@ class FactorySession(
         try {
             link.connect()
             val channel = GattBoardChannel(link, scope, log)
-            val applier = PresetApplier(channel)
+            val applier = PresetApplier(channel, allowUnconfirmedBoards)
             val identity = applier.identify()
             log?.info("Board: ${identity.boardName}, chip type ${identity.chipType}, profile ${identity.profile?.id}")
             this.link = link

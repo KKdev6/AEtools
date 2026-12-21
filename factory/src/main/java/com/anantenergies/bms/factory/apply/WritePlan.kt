@@ -32,8 +32,9 @@ class WritePlan private constructor(
                 mapOf(
                     JbdSetting.DESIGN_CAPACITY to JbdSetting.DESIGN_CAPACITY.encoding.toRaw(testedAh),
                     JbdSetting.CYCLE_CAPACITY to JbdSetting.CYCLE_CAPACITY.encoding.toRaw(testedAh),
-                    // Only the balance bits change: balance on, charge balance (never static).
-                    JbdSetting.FUNCTIONS to (functions or JbdSetting.BALANCE_ON or JbdSetting.CHARGE_BALANCE),
+                    // Only the profile's bits change: balance on and charge balance (never static) on every
+                    // board, plus Switch off and RTC on where the card says so.
+                    JbdSetting.FUNCTIONS to profile.applyFunctionBits(functions),
                 )
             val writes = values.entries
                 .sortedBy { it.key.address }

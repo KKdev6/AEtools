@@ -31,16 +31,35 @@ data class BmsModelProfile(
     val lock: SettingsLock,
     val cellCount: Int,
     val chemistry: String,
+    /** Function bits the app sets. Every other bit is kept as the board had it. */
+    val functionBitsOn: Int,
+    /** Function bits the app clears. */
+    val functionBitsOff: Int,
+    /** What staff do in the JBD app after a pass, shown on the pass screen. */
+    val afterPass: String,
+    /**
+     * False until a real pack has been set and checked with this profile. Release builds treat an
+     * unconfirmed board as unknown and write nothing; debug builds allow it for the first trial.
+     */
+    val confirmedOnHardware: Boolean,
 ) {
     init {
         require(writable.none { it in readOnly }) { "$id: a setting can't be both writable and read only" }
         require(writable.none { it in NEVER_WRITTEN }) { "$id: ${writable.filter { it in NEVER_WRITTEN }} must never be written" }
         val unread = (writable + readOnly).filter { setting -> readBlocks.none { setting.address in it } }
         require(unread.isEmpty()) { "$id: no read block covers $unread" }
+        require((functionBitsOn or functionBitsOff) and ALLOWED_FUNCTION_BITS.inv() == 0) {
+            "$id: only balance, charge balance, switch and RTC bits may change"
+        }
+        require(functionBitsOn and functionBitsOff == 0) { "$id: a function bit can't be both set and cleared" }
+        require(functionBitsOn and NEEDED_FUNCTION_BITS == NEEDED_FUNCTION_BITS) { "$id: balance must be on, charge balance (never static)" }
     }
 
     fun matches(boardName: String, probedChipType: Int?): Boolean =
         boardName.trim().startsWith(boardPrefix) && probedChipType == chipType
+
+    /** [functions] as the app writes them: this profile's bits set or cleared, the rest kept. */
+    fun applyFunctionBits(functions: Int): Int = (functions or functionBitsOn) and functionBitsOff.inv() and 0xFFFF
 
     companion object {
         /** No profile may ever make these writable (CLAUDE.md, Factory app). */
@@ -50,6 +69,11 @@ data class BmsModelProfile(
             JbdSetting.SHORT_CIRCUIT,
             JbdSetting.NTC_ENABLE,
         )
+
+        /** The only function bits a profile may change (CLAUDE.md, Factory app, Write protocol). */
+        const val ALLOWED_FUNCTION_BITS = JbdSetting.BALANCE_ON or JbdSetting.CHARGE_BALANCE or JbdSetting.SWITCH or JbdSetting.RTC
+
+        private const val NEEDED_FUNCTION_BITS = JbdSetting.BALANCE_ON or JbdSetting.CHARGE_BALANCE
     }
 }
 
@@ -72,10 +96,42 @@ object BmsModels {
         lock = SettingsLock.NONE,
         cellCount = 16,
         chemistry = "NMC",
+        functionBitsOn = JbdSetting.BALANCE_ON or JbdSetting.CHARGE_BALANCE,
+        functionBitsOff = 0,
+        afterPass = "Now bind this pack in the JBD app.",
+        confirmedOnHardware = true,
     )
 
-    val all = listOf(SP17S005)
+    /**
+     * JBD DB20SA02 (board string `DB20SA02L2050A`), 16S NMC, 50 A / 60 A boards (settings card
+     * "60V NMC — DB20SA02" Rev 4.0). The owner's 2026-12-20 Bluetooth log of the JBD app showed the
+     * same frames as the SP17S005 and no password; the first real pack then took the whole card,
+     * read back correctly, matched the card in the JBD app (Switch off, RTC on) and kept it all
+     * through a power-cycle. The card's MOS high temperature is fixed by the board, so it isn't
+     * written here either.
+     */
+    val DB20SA02 = SP17S005.copy(
+        id = "DB20SA02",
+        boardPrefix = "DB20SA02",
+        // Card: Switch OFF, RTC ON (owner decision, 2026-12-20: the app writes them).
+        functionBitsOn = JbdSetting.BALANCE_ON or JbdSetting.CHARGE_BALANCE or JbdSetting.RTC,
+        functionBitsOff = JbdSetting.SWITCH,
+        // The JBD app has no date/time option: it sets the BMS clock from the phone when it connects.
+        afterPass = "Now open this pack in the JBD app (it sets the BMS clock from the phone), set the parameter password, then bind this pack.",
+        // First real pack, 2026-12-20/21 (owner).
+        confirmedOnHardware = true,
+    )
 
-    /** The profile for a board, or null when the app doesn't know it (then nothing is written). */
-    fun identify(boardName: String, chipType: Int?): BmsModelProfile? = all.firstOrNull { it.matches(boardName, chipType) }
+    val all = listOf(SP17S005, DB20SA02)
+
+    /**
+     * The profile for a board, or null when the app doesn't know it (then nothing is written). An
+     * unconfirmed profile only counts when [allowUnconfirmed] is set (debug builds).
+     */
+    fun identify(
+        boardName: String,
+        chipType: Int?,
+        allowUnconfirmed: Boolean = false,
+        profiles: List<BmsModelProfile> = all,
+    ): BmsModelProfile? = profiles.firstOrNull { it.matches(boardName, chipType) && (it.confirmedOnHardware || allowUnconfirmed) }
 }

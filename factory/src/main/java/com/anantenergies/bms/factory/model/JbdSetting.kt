@@ -86,7 +86,10 @@ enum class JbdSetting(val address: Int, val encoding: Encoding, val label: Strin
     BALANCE_VOLTAGE(26, Encoding.MILLIVOLTS, "Balance voltage"),
     BALANCE_ACCURACY(27, Encoding.MILLIVOLTS, "Balance accuracy"),
 
-    /** Bit 1 load detect, bit 2 balance on, bit 3 charge balance (confirmed on the real board). */
+    /**
+     * Bit 1 load detect, bit 2 balance on, bit 3 charge balance (confirmed on the real board). Bit 0
+     * switch and bit 6 RTC come from the JBD app v2.0.1's function list, not yet seen on a board.
+     */
     FUNCTIONS(29, Encoding.BITS, "Function bits"),
 
     /** One bit per enabled temperature sensor. Read only. */
@@ -146,9 +149,11 @@ enum class JbdSetting(val address: Int, val encoding: Encoding, val label: Strin
     }
 
     companion object {
-        /** Function bits: bit 2 balance on, bit 3 charge balance (static balance when clear). */
+        /** Function bits: bit 0 switch, bit 2 balance on, bit 3 charge balance (static balance when clear), bit 6 RTC. */
+        const val SWITCH = 0x01
         const val BALANCE_ON = 0x04
         const val CHARGE_BALANCE = 0x08
+        const val RTC = 0x40
 
         private fun plain(value: Double): String =
             if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()

@@ -53,6 +53,16 @@ fun DetailsScreen(step: Step.EnterDetails, onReview: (PackDetails) -> Unit, onCa
             Text("${step.profile.id} · ${step.profile.cellCount}S ${step.profile.chemistry}", style = AeTheme.type.bodyLarge, color = AeTheme.colors.textPrimary)
             Text("${step.boardName} · ${step.board.address}", style = AeTheme.type.number, color = AeTheme.colors.textSecondary)
         }
+        if (!step.profile.confirmedOnHardware) {
+            MessageCard(
+                "Trial: not confirmed on a real pack",
+                listOf(
+                    "This build writes to the ${step.profile.id} before it has been checked on hardware.",
+                    "After the apply, power-cycle the BMS and compare every value in the JBD app with the settings card.",
+                ),
+                Tone.WARNING,
+            )
+        }
 
         CardTitle("Pack model")
         step.profile.let { profile ->

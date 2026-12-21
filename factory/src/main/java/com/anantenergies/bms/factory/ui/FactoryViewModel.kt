@@ -62,6 +62,7 @@ class FactoryViewModel(application: Application) : AndroidViewModel(application)
             logSheet.append(entry)
             refreshLogSheet()
         },
+        allowUnconfirmedBoards = FactoryDev.allowUnconfirmedBoards,
     )
     val step: StateFlow<Step> = session.step
 

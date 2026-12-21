@@ -50,9 +50,18 @@ class WritePlanTest {
     }
 
     @Test
+    fun `DB20SA02 plan clears Switch, sets RTC and charge balance, and keeps the other function bits`() {
+        fun functions(before: Int) = WritePlan.create(BmsModels.DB20SA02, PackModel.DB20SA02_60V_32AH, 28.5, backup + (JbdSetting.FUNCTIONS to before))
+            .writes.single { it.setting == JbdSetting.FUNCTIONS }.raw
+        assertEquals(0x004E, functions(0x0007))
+        assertEquals(0x00EE, functions(0x00A3))
+    }
+
+    @Test
     fun `read-only guard - no plan ever writes a setting its profile doesn't allow`() {
         PackModel.entries.forEach { pack ->
-            val written = plan(pack = pack, testedAh = pack.expectedAh.start).writes.map { it.setting }.toSet()
+            val profile = pack.preset.model
+            val written = WritePlan.create(profile, pack, pack.expectedAh.start, backup).writes.map { it.setting }.toSet()
             assertTrue(pack.label, written.all { it in profile.writable })
             assertTrue(pack.label, written.none { it in BmsModelProfile.NEVER_WRITTEN })
             assertEquals(pack.preset.values.size + 3, written.size)

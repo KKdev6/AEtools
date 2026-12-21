@@ -76,7 +76,7 @@ class FactorySessionTest {
 
     @Test
     fun `40 A board can't reach the checklist or the log sheet`() = runTest {
-        board.fault = SettingsFault.FORTY_AMP_BOARD
+        board.fault = SettingsFault.LOW_RATED_BOARD
         val session = session()
         session.connect(device)
         session.review(details)
@@ -136,9 +136,9 @@ class FactorySessionTest {
 
     private val logged = mutableListOf<PackLogEntry>()
 
-    private fun TestScope.session() = FactorySession(
+    private fun TestScope.session(on: SimulatedSettingsBoard = board) = FactorySession(
         scope = backgroundScope,
-        links = GattLinkFactory { _, _ -> SimulatedSettingsLink(board, backgroundScope) },
+        links = GattLinkFactory { _, _ -> SimulatedSettingsLink(on, backgroundScope) },
         log = null,
         logSheet = { logged += it },
         clock = { 1_793_000_000_000 },
@@ -179,6 +179,31 @@ class FactorySessionTest {
         assertFalse(entry.passed)
         assertEquals(1, entry.problems.size)
         assertTrue(entry.problems.single().startsWith("Temperature sensors"))
+    }
+
+    @Test
+    fun `DB20SA02 pack from connect to the log sheet in a staff build`() = runTest {
+        val db20 = SimulatedSettingsBoard.db20sa02()
+        val session = session(on = db20)
+        session.connect(device)
+        val entered = session.step.value as Step.EnterDetails
+        assertEquals(BmsModels.DB20SA02, entered.profile)
+
+        session.review(PackDetails(PackModel.DB20SA02_60V_32AH, packNumber = "P-0100", testedAh = 28.4))
+        session.apply()
+        assertTrue(((session.step.value as Step.Applied).result as ApplyResult.Applied).passed)
+
+        session.startChecklist()
+        val checklist = session.step.value as Step.Checklist
+        assertEquals("Charge balance on, Switch off, RTC on", checklist.auto[3].label)
+        assertTrue(checklist.auto.toString(), checklist.auto.all { it.passed })
+
+        session.saveChecklist(ChecklistInput("Ravi", 62.0, 12))
+        val entry = logged.single()
+        assertTrue(entry.problems.toString(), entry.passed)
+        assertEquals("DB20SA02L2050A", entry.bmsModel)
+        assertEquals("60V NMC DB20SA02 card Rev 4.0", entry.cardRevision)
+        assertEquals(0x004E, entry.readBack[JbdSetting.FUNCTIONS])
     }
 
     @Test

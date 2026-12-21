@@ -46,7 +46,7 @@ fun LoggedScreen(step: Step.Logged, onNext: () -> Unit, onShare: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (entry.passed) {
-            MessageCard("Pack ${entry.packNumber}: PASS", listOf("Saved to the log sheet.", "Now bind this pack in the JBD app."), Tone.OK)
+            MessageCard("Pack ${entry.packNumber}: PASS", listOf("Saved to the log sheet.", step.details.pack.preset.model.afterPass), Tone.OK)
         } else {
             MessageCard("Pack ${entry.packNumber}: FAIL. Do not ship.", listOf("Saved to the log sheet with these problems:") + entry.problems, Tone.ERROR)
         }

@@ -38,6 +38,13 @@ enum class PackModel(
     V60_32AH("60V 32Ah (16S7P)", Presets.V60_27_41AH, 28.0..29.0),
     V60_36AH("60V 36Ah (16S8P)", Presets.V60_27_41AH, 32.0..33.2),
     V60_41AH("60V 41Ah (16S9P)", Presets.V60_27_41AH, 36.0..37.4),
+
+    // The same packs on the DB20SA02 board; staff see only the models for the board they connected.
+    DB20SA02_60V_23AH("60V 23Ah (16S5P)", Presets.DB20SA02_60V_23AH, 18.9..19.7),
+    DB20SA02_60V_27AH("60V 27Ah (16S6P)", Presets.DB20SA02_60V_27_41AH, 23.9..24.9),
+    DB20SA02_60V_32AH("60V 32Ah (16S7P)", Presets.DB20SA02_60V_27_41AH, 28.0..29.0),
+    DB20SA02_60V_36AH("60V 36Ah (16S8P)", Presets.DB20SA02_60V_27_41AH, 32.0..33.2),
+    DB20SA02_60V_41AH("60V 41Ah (16S9P)", Presets.DB20SA02_60V_27_41AH, 36.0..37.4),
     ;
 
     /** "32Ah" from "60V 32Ah (16S7P)". */
@@ -55,9 +62,10 @@ enum class PackModel(
     }
 }
 
-/** Settings card "60V NMC BMS Settings Card — SP17S005", Rev 4.0. */
+/** Settings cards "60V NMC BMS Settings Card — SP17S005" and "— DB20SA02", both Rev 4.0. */
 object Presets {
     private const val CARD = "60V NMC card Rev 4.0"
+    private const val DB20SA02_CARD = "60V NMC DB20SA02 card Rev 4.0"
 
     /** Everything the two 60V presets share. */
     private val shared60V: Map<JbdSetting, Double> = mapOf(
@@ -126,5 +134,29 @@ object Presets {
         ) + soc(4.14, 4.06, 3.99, 3.92, 3.84, 3.77, 3.69, 3.60, 3.46, 3.31),
     )
 
-    val all = listOf(V60_23AH, V60_27_41AH)
+    /**
+     * Where the DB20SA02 card differs from the SP17S005 card: charge high temperature 50 / 45 °C and
+     * balance from 3.90 V, for every pack size. Everything else on the two cards is the same.
+     */
+    private val db20sa02Changes: Map<JbdSetting, Double> = mapOf(
+        CHARGE_HIGH_TEMP to 50.0,
+        CHARGE_HIGH_TEMP_RECOVER to 45.0,
+        BALANCE_VOLTAGE to 3.90,
+    )
+
+    val DB20SA02_60V_23AH = V60_23AH.copy(
+        id = "db20sa02-60v-23ah",
+        model = BmsModels.DB20SA02,
+        cardRevision = DB20SA02_CARD,
+        values = V60_23AH.values + db20sa02Changes,
+    )
+
+    val DB20SA02_60V_27_41AH = V60_27_41AH.copy(
+        id = "db20sa02-60v-27-41ah",
+        model = BmsModels.DB20SA02,
+        cardRevision = DB20SA02_CARD,
+        values = V60_27_41AH.values + db20sa02Changes,
+    )
+
+    val all = listOf(V60_23AH, V60_27_41AH, DB20SA02_60V_23AH, DB20SA02_60V_27_41AH)
 }

@@ -94,11 +94,48 @@ class PresetApplierTest {
 
     @Test
     fun `40 A board is caught`() = runTest {
-        board.fault = SettingsFault.FORTY_AMP_BOARD
+        board.fault = SettingsFault.LOW_RATED_BOARD
         val result = applier().let { it.apply(plan(it)) } as ApplyResult.Applied
         assertFalse(result.passed)
         assertEquals(40.0, result.wrongBoardRating!!, 0.001)
         assertEquals(listOf(JbdSetting.DISCHARGE_OVER_CURRENT), result.mismatches.map { it.setting })
+    }
+
+    @Test
+    fun `identifies the DB20SA02 in staff builds`() = runTest {
+        val identity = applier(SimulatedSettingsBoard.db20sa02()).identify()
+        assertEquals("DB20SA02L2050A", identity.boardName)
+        assertEquals(BmsModels.DB20SA02, identity.profile)
+    }
+
+    @Test
+    fun `DB20SA02 arriving with LFP values gets the whole card, Switch off and RTC on`() = runTest {
+        val db20 = SimulatedSettingsBoard.db20sa02()
+        val applier = applier(db20)
+        val profile = BmsModels.DB20SA02
+        val backup = applier.readAll(profile)!!
+        assertEquals(3750, backup[JbdSetting.CELL_HIGH])
+        assertEquals(0x0007, backup[JbdSetting.FUNCTIONS])
+
+        val plan = WritePlan.create(profile, PackModel.DB20SA02_60V_32AH, 28.5, backup)
+        val result = applier.apply(plan) as ApplyResult.Applied
+        assertTrue(result.mismatches.toString(), result.passed)
+        assertEquals(4200, db20.stored(JbdSetting.CELL_HIGH.address))
+        assertEquals(4250, db20.stored(JbdSetting.HARDWARE_CELL_HIGH.address))
+        assertEquals(3900, db20.stored(JbdSetting.BALANCE_VOLTAGE.address))
+        assertEquals(3231, db20.stored(JbdSetting.CHARGE_HIGH_TEMP.address))
+        assertEquals(4140, db20.stored(JbdSetting.SOC_100.address))
+        assertEquals(0x004E, db20.stored(JbdSetting.FUNCTIONS.address))
+    }
+
+    @Test
+    fun `50 A DB20SA02 is caught`() = runTest {
+        val db20 = SimulatedSettingsBoard.db20sa02().apply { fault = SettingsFault.LOW_RATED_BOARD }
+        val applier = applier(db20)
+        val plan = WritePlan.create(BmsModels.DB20SA02, PackModel.DB20SA02_60V_32AH, 28.5, applier.readAll(BmsModels.DB20SA02)!!)
+        val result = applier.apply(plan) as ApplyResult.Applied
+        assertFalse(result.passed)
+        assertEquals(50.0, result.wrongBoardRating!!, 0.001)
     }
 
     private suspend fun TestScope.assertNothingSavedAfter(expectedSetting: JbdSetting?) {
@@ -115,6 +152,6 @@ class PresetApplierTest {
     private suspend fun plan(applier: PresetApplier): WritePlan =
         WritePlan.create(profile, PackModel.V60_32AH, 28.5, applier.readAll(profile)!!)
 
-    private fun TestScope.applier() =
-        PresetApplier(GattBoardChannel(SimulatedSettingsLink(board, backgroundScope), backgroundScope, log = null))
+    private fun TestScope.applier(on: SimulatedSettingsBoard = board) =
+        PresetApplier(GattBoardChannel(SimulatedSettingsLink(on, backgroundScope), backgroundScope, log = null))
 }

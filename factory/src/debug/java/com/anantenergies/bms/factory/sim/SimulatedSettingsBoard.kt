@@ -23,17 +23,18 @@ enum class SettingsFault(val label: String) {
     REFUSE_WRITE("Refuses one write"),
     SILENT_WRITE("Doesn't answer one write"),
     VALUE_DOES_NOT_STICK("One value doesn't stick"),
-    FORTY_AMP_BOARD("40 A board"),
+    LOW_RATED_BOARD("Board below 60 A"),
     LINK_DROP_MID_APPLY("Link drops mid-apply"),
 }
 
 /**
- * A pretend SP17S005 for debug builds and tests: answers the factory app's real frames with real
+ * A pretend JBD board for debug builds and tests: answers the factory app's real frames with real
  * JBD replies, keeps a register store, and only stores writes on "exit and save".
- * It starts with the values read from the real test pack (docs/jbd-write-protocol.md), several of
- * which don't match the settings card, so a correct apply visibly changes them.
+ * By default it is an SP17S005 with the values read from the real test pack (docs/jbd-write-protocol.md),
+ * several of which don't match the settings card, so a correct apply visibly changes them. [db20sa02]
+ * is a DB20SA02 as its card says one arrives.
  */
-class SimulatedSettingsBoard(var fault: SettingsFault = SettingsFault.NONE) {
+class SimulatedSettingsBoard(var fault: SettingsFault = SettingsFault.NONE, initial: Map<Int, Int> = INITIAL) {
     /** The setting the single-setting faults hit. */
     var faultySetting: JbdSetting = JbdSetting.BALANCE_VOLTAGE
 
@@ -46,10 +47,13 @@ class SimulatedSettingsBoard(var fault: SettingsFault = SettingsFault.NONE) {
     /** Live temperatures, °C (board sensor and two probes at room temperature). */
     var temperatures: List<Double> = listOf(26.1, 25.6, 26.4)
 
-        /** What register 0x05 answers; change it to try an unknown board. */
+    /** What register 0x05 answers; change it to try an unknown board. */
     var boardName = "SP17S005P17S50A"
 
-    private val stored = INITIAL.toMutableMap()
+    /** What discharge over current saves as under [SettingsFault.LOW_RATED_BOARD]. */
+    var lowRatedAmps = 40.0
+
+    private val stored = initial.toMutableMap()
     private val pending = mutableMapOf<Int, Int>()
     private var inSettingsMode = false
     private var writesSeen = 0
@@ -152,8 +156,8 @@ class SimulatedSettingsBoard(var fault: SettingsFault = SettingsFault.NONE) {
         for ((address, value) in pending) {
             when {
                 fault == SettingsFault.VALUE_DOES_NOT_STICK && address == faultySetting.address -> Unit
-                fault == SettingsFault.FORTY_AMP_BOARD && address == JbdSetting.DISCHARGE_OVER_CURRENT.address ->
-                    stored[address] = JbdSetting.DISCHARGE_OVER_CURRENT.encoding.toRaw(40.0)
+                fault == SettingsFault.LOW_RATED_BOARD && address == JbdSetting.DISCHARGE_OVER_CURRENT.address ->
+                    stored[address] = JbdSetting.DISCHARGE_OVER_CURRENT.encoding.toRaw(lowRatedAmps)
                 else -> stored[address] = value
             }
         }
@@ -218,6 +222,35 @@ class SimulatedSettingsBoard(var fault: SettingsFault = SettingsFault.NONE) {
                 JbdSetting.SOC_60 to 3.78, JbdSetting.SOC_50 to 3.70, JbdSetting.SOC_40 to 3.62, JbdSetting.SOC_30 to 3.55,
                 JbdSetting.SOC_20 to 3.45, JbdSetting.SOC_10 to 3.35,
             ).forEach { (setting, volts) -> set(setting, volts) }
+        }
+
+        /**
+         * A DB20SA02 as it arrives: LFP values (cell 3.75 / 2.30 V, hardware 3.90 / 2.00 V, 3.35 V at
+         * 100 %), function bits 0x0007 (Switch on, RTC off) and design capacity 50 Ah. Cell high,
+         * hardware cell low, the function bits and the capacity were read from a new board
+         * (2026-12-20 log); the rest is from its card or the SP17S005's starting values.
+         */
+        private val DB20SA02_INITIAL: Map<Int, Int> = INITIAL + buildMap {
+            fun set(setting: JbdSetting, value: Double) = put(setting.address, setting.encoding.toRaw(value))
+            set(JbdSetting.DESIGN_CAPACITY, 50.0)
+            set(JbdSetting.CELL_HIGH, 3.75)
+            set(JbdSetting.CELL_HIGH_RECOVER, 3.60)
+            set(JbdSetting.CELL_LOW, 2.30)
+            set(JbdSetting.CELL_LOW_RECOVER, 2.50)
+            set(JbdSetting.HARDWARE_CELL_HIGH, 3.90)
+            set(JbdSetting.HARDWARE_CELL_LOW, 2.00)
+            set(JbdSetting.FUNCTIONS, 0x0007.toDouble()) // switch on, load detect, balance on, static balance
+            listOf(
+                JbdSetting.SOC_100 to 3.35, JbdSetting.SOC_90 to 3.33, JbdSetting.SOC_80 to 3.31, JbdSetting.SOC_70 to 3.30,
+                JbdSetting.SOC_60 to 3.29, JbdSetting.SOC_50 to 3.28, JbdSetting.SOC_40 to 3.26, JbdSetting.SOC_30 to 3.24,
+                JbdSetting.SOC_20 to 3.20, JbdSetting.SOC_10 to 3.10,
+            ).forEach { (setting, volts) -> set(setting, volts) }
+        }
+
+        /** A pretend DB20SA02. Its low-rated variant is the 50 A board. */
+        fun db20sa02(): SimulatedSettingsBoard = SimulatedSettingsBoard(initial = DB20SA02_INITIAL).apply {
+            boardName = "DB20SA02L2050A"
+            lowRatedAmps = 50.0
         }
 
         private fun u(byte: Byte) = byte.toInt() and 0xFF

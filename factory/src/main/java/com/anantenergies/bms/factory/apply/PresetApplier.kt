@@ -42,8 +42,9 @@ sealed interface ApplyResult {
 /**
  * Applies a [WritePlan] to one board: settings mode, every write, then save. Any refused or
  * unanswered write leaves settings mode without saving, so a pack never gets half a preset.
+ * [allowUnconfirmed] lets [identify] find profiles not yet confirmed on hardware (debug builds).
  */
-class PresetApplier(private val board: BoardChannel) {
+class PresetApplier(private val board: BoardChannel, private val allowUnconfirmed: Boolean = false) {
 
     /** Probes the chip type and reads the board string (register 0x05) to find its profile. */
     suspend fun identify(): BoardIdentity {
@@ -51,7 +52,7 @@ class PresetApplier(private val board: BoardChannel) {
             ?.data?.takeIf { it.size >= 2 }?.let { it[1].toInt() and 0xFF }
         val name = (board.send(JbdRequest.HARDWARE.encode(), JbdRequest.HARDWARE.register) as? BoardReply.Ok)
             ?.let { JbdParser.hardwareName(it.data) }
-        return BoardIdentity(name, chipType, name?.let { BmsModels.identify(it, chipType) })
+        return BoardIdentity(name, chipType, name?.let { BmsModels.identify(it, chipType, allowUnconfirmed) })
     }
 
     /** Every writable and read-only setting of [profile], or null if any read went unanswered or was refused. */

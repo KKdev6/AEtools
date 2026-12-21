@@ -2,6 +2,7 @@ package com.anantenergies.bms.factory.checklist
 
 import com.anantenergies.bms.factory.apply.ApplyResult
 import com.anantenergies.bms.factory.apply.Mismatch
+import com.anantenergies.bms.factory.model.BmsModelProfile
 import com.anantenergies.bms.factory.model.BmsModels
 import com.anantenergies.bms.factory.model.JbdSetting
 import com.anantenergies.bms.factory.model.PackModel
@@ -76,6 +77,21 @@ class ChecklistTest {
         assertEquals(listOf("End-of-charge delta 16 mV is over 15 mV"), problems(16))
         assertEquals(listOf("End-of-charge delta 30 mV is over 15 mV"), problems(30))
         assertEquals(listOf("End-of-charge delta 31 mV is over 15 mV: top-balance with the NEEY"), problems(31))
+    }
+
+    @Test
+    fun `the function check covers Switch off and RTC on only on the DB20SA02`() {
+        fun functionsCheck(board: BmsModelProfile, functions: Int) =
+            Checklist.automatic(board, ApplyResult.Applied(mapOf(JbdSetting.FUNCTIONS to functions), emptyList(), null), live)[3]
+        assertEquals("Charge balance on", functionsCheck(profile, 0x000E).label)
+        assertTrue(functionsCheck(profile, 0x000F).passed) // the SP17S005 doesn't care about Switch
+
+        val db20 = BmsModels.DB20SA02
+        assertEquals("Charge balance on, Switch off, RTC on", functionsCheck(db20, 0x004E).label)
+        assertTrue(functionsCheck(db20, 0x004E).passed)
+        assertFalse(functionsCheck(db20, 0x004F).passed) // Switch on
+        assertFalse(functionsCheck(db20, 0x000E).passed) // RTC off
+        assertFalse(functionsCheck(db20, 0x0046).passed) // static balance
     }
 
     @Test

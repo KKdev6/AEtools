@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anantenergies.bms.factory.apply.PlannedWrite
 import com.anantenergies.bms.factory.flow.Step
+import com.anantenergies.bms.factory.model.BmsModelProfile
 import com.anantenergies.bms.ui.components.AeCard
 import com.anantenergies.bms.ui.components.CardTitle
 import com.anantenergies.bms.ui.components.OutlineButton
@@ -63,7 +64,7 @@ fun ReviewScreen(step: Step.Review, onApply: () -> Unit, onEdit: () -> Unit) {
                     color = AeTheme.colors.textSecondary,
                 )
             }
-            items(plan.writes, key = { it.setting.name }) { WriteRow(it) }
+            items(plan.writes, key = { it.setting.name }) { WriteRow(it, plan.profile) }
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton("Write ${plan.writes.size} settings to the BMS", onApply, Modifier.fillMaxWidth())
@@ -73,18 +74,18 @@ fun ReviewScreen(step: Step.Review, onApply: () -> Unit, onEdit: () -> Unit) {
 }
 
 @Composable
-private fun WriteRow(write: PlannedWrite) {
+private fun WriteRow(write: PlannedWrite, profile: BmsModelProfile) {
     val colors = AeTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Text(write.setting.label, style = AeTheme.type.small, color = colors.textPrimary, modifier = Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                write.setting.describe(write.raw),
+                write.setting.describe(write.raw, profile),
                 style = AeTheme.type.number.copy(fontWeight = if (write.changes) FontWeight.SemiBold else FontWeight.Normal),
                 color = if (write.changes) colors.brand else colors.textSecondary,
             )
             if (write.changes) {
-                Text("was ${write.setting.describe(write.current)}", style = AeTheme.type.numberSmall, color = colors.textSecondary)
+                Text("was ${write.setting.describe(write.current, profile)}", style = AeTheme.type.numberSmall, color = colors.textSecondary)
             }
         }
     }

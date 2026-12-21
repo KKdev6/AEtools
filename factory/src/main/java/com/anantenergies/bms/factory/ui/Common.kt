@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.anantenergies.bms.factory.flow.Step
+import com.anantenergies.bms.factory.model.BmsModelProfile
 import com.anantenergies.bms.factory.model.JbdSetting
 import com.anantenergies.bms.ui.components.AeCard
 import com.anantenergies.bms.ui.components.AeMark
@@ -92,13 +93,23 @@ fun Step.canGoBack(): Boolean = when (this) {
     else -> true
 }
 
-/** A setting's value as staff read it, e.g. "4.200 V" or "Charge balance". */
-fun JbdSetting.describe(raw: Int?): String = when {
+/**
+ * A setting's value as staff read it, e.g. "4.200 V" or "Charge balance". Function bits also say
+ * Switch and RTC on or off on a [profile] whose card sets them ("Charge balance, Switch off, RTC on").
+ */
+fun JbdSetting.describe(raw: Int?, profile: BmsModelProfile): String = when {
     raw == null -> "—"
-    this == JbdSetting.FUNCTIONS -> when {
-        raw and JbdSetting.BALANCE_ON == 0 -> "Balance off"
-        raw and JbdSetting.CHARGE_BALANCE != 0 -> "Charge balance"
-        else -> "Static balance"
-    }
+    this == JbdSetting.FUNCTIONS -> buildList {
+        add(
+            when {
+                raw and JbdSetting.BALANCE_ON == 0 -> "Balance off"
+                raw and JbdSetting.CHARGE_BALANCE != 0 -> "Charge balance"
+                else -> "Static balance"
+            },
+        )
+        val changed = profile.functionBitsOn or profile.functionBitsOff
+        if (changed and JbdSetting.SWITCH != 0) add(if (raw and JbdSetting.SWITCH != 0) "Switch on" else "Switch off")
+        if (changed and JbdSetting.RTC != 0) add(if (raw and JbdSetting.RTC != 0) "RTC on" else "RTC off")
+    }.joinToString(", ")
     else -> format(raw)
 }

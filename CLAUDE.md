@@ -230,7 +230,7 @@ Exact bytes, addresses and scaling are in `docs/jbd-write-protocol.md`. Rules:
 
 - Enter settings mode once, write every setting of the preset, then **exit and save** once. If any write is refused or times out, **exit without saving** (`DD 5A 01 02 00 00 FF FD 77`) and report which setting failed. Never save a half-applied preset (the JBD app does).
 - Only the addresses in the BMS model's profile can be written. A unit test fails if the factory code could write anything else.
-- Never write: cell count, Level2 overcurrent, short circuit (fixed by the board), or production data. Function bits (address 29) are read-modify-write and only the balance bits may change.
+- Never write: cell count, Level2 overcurrent, short circuit (fixed by the board), or production data. Function bits (address 29) are read-modify-write and only the bits the BMS model's profile names may change: balance on and charge balance on every board, and on the DB20SA02 also Switch off and RTC on (owner decision, 2026-12-20). A profile can't name any other bit (a check in `BmsModelProfile`).
 - Reads use the new-protocol read (`DD A5 FA …`), which needs no settings mode.
 
 ### BMS model profiles
@@ -241,9 +241,12 @@ A preset can only be applied to the BMS model it was written for. Each profile h
 - protocol (old registers or new `FA` addresses), the writable addresses, the read-only ones;
 - rated discharge current (SP17S005: 60 A);
 - lock: none, or a module password/key. The SP17S005 has none, so its flow has no password step. A model with a password gets its own profile, presets (from its own settings card) and a password step;
-- the cell-count and chemistry the presets assume (SP17S005: 16 cells, NMC).
+- the cell-count and chemistry the presets assume (SP17S005: 16 cells, NMC);
+- the function bits the app sets and clears;
+- what staff do in the JBD app after a pass (shown on the pass screen);
+- whether it is confirmed on hardware. Release builds treat an unconfirmed model as unknown and write nothing; debug builds allow it, for the first real-pack trial, with a "Trial" warning on the pack details screen.
 
-On an unknown board the app writes nothing and says so.
+On an unknown board the app writes nothing and says so, showing the board string and chip type.
 
 ### Presets: 60V family on SP17S005 (settings card Rev 4.0)
 
@@ -273,6 +276,21 @@ Two presets. Each records its card revision, and the log sheet stores it with ev
 Per pack, typed in by the operator: **design capacity and cycle capacity = the Ah this pack gave on test** (DSF40 discharge). The card's expected ranges are 23Ah 18.9–19.7, 27Ah 23.9–24.9, 32Ah 28.0–29.0, 36Ah 32.0–33.2, 41Ah 36.0–37.4 Ah (at 15 A). Owner decision, 2026-11-07: the app accepts the card's range ±4 Ah (23Ah 14.9–23.7, 27Ah 19.9–28.9, 32Ah 24.0–33.0, 36Ah 28.0–37.2, 41Ah 32.0–41.4 Ah), and outside it the operator can't continue ("32Ah packs must be 24.0–33.0 Ah."). There is no warning inside it. Staff choose the pack model (23 / 27 / 32 / 36 / 41Ah); the model picks the preset and the accepted range.
 
 Preset values live in code, are reviewed like code, and have unit tests that encode them to the exact bytes. Staff cannot edit them in the app.
+
+### Presets: 60V family on DB20SA02 (settings card Rev 4.0, issued 2026-12-09)
+
+Owner decision, 2026-12-20: add the DB20SA02 card in version 0.5. The same five pack models, capacities and accepted ranges as the SP17S005; staff see the models for the board they connected. Card revision in the log: "60V NMC DB20SA02 card Rev 4.0". Its values are the SP17S005 table above except:
+
+| Setting | Both presets |
+|---|---|
+| Charge high temp protect / recover | 50 / 45 °C |
+| Balance voltage | 3.90 V |
+| Function bits | also Switch off (bit 0) and RTC on (bit 6); the checklist's fourth check reads "Charge balance on, Switch off, RTC on" |
+
+- The board arrives with LFP values; the preset writes every row, and a value that doesn't read back fails the pack as usual. A board that reads back 50 A shows "This is a 50 A board. Do not ship."
+- Not written: MOS high temperature (105 / 85 °C, fixed by the board), the hardware delays (left at 8 s), Level2 and short circuit, "Double OC and SC values" (never ticked).
+- After a pass: "Now open this pack in the JBD app (it sets the BMS clock from the phone), set the parameter password, then bind this pack." The JBD app has no date/time option: on connect it reads the BMS clock (register 0x06) and, if it answers and is 30 minutes or more off the phone, writes the phone's time. Owner decision, 2026-12-21: leave the clock to the JBD app; the factory app neither reads nor sets it.
+- The card's power-cycle and manual checks follow the owner decisions of 2026-11-07 above (no power-cycle step, no operator ticks).
 
 ### Apply flow
 
@@ -325,6 +343,12 @@ The simulated JBD board (debug builds) gains write support: register store, sett
 - **F5. Simpler flow, QR, log files (version 0.4, owner's change list, 2026-11-07).** No power-cycle step, no operator ticks, accepted Ah range, cards that stay still, QR connect, Share and Delete per CSV (details in the sections above). `flow/QrFinder` is the QR search; `ui/ScannedBoard` keeps the list's order. The customer app's code wasn't touched.
   - Tested: 157 unit tests pass; the debug build was run on the emulator with the simulated board (Ah limit, read-back, checks, delta rule, each fault, log files and delete); the release APK updated over 0.3 with the same key and its QR scanner opened and closed.
   - Not yet tried on hardware: a real pack through the new flow (the live read now comes straight after the save, on the same connection), a real QR scan in this app, and the steady list with real boards advertising.
+- **F6. DB20SA02 (version 0.5, owner's choice, 2026-12-20).** `BmsModels.DB20SA02` and its two presets (section above); profiles carry their function bits, pass-screen text and `confirmedOnHardware`. Debug builds list "Simulated DB20SA02" too, which starts with the card's LFP values, Switch on and RTC off; the fault picker sets both simulated boards, and its "Board below 60 A" fault is 40 A on the SP17S005 and 50 A on the DB20SA02.
+  - Tested: all unit tests pass, including the whole DB20SA02 flow against its simulated board in the staff setting, the real board's 0x05 reply, and a test that a model not yet confirmed on hardware is only recognised in debug builds.
+  - The profile takes the SP17S005's addresses and read groups; Switch = bit 0 and RTC = bit 6 come from the JBD app's function list.
+  - Owner's Bluetooth log, 2026-12-20 (details in `docs/jbd-write-protocol.md`, "DB20SA02 capture"): board string `DB20SA02L2050A`, chip type 1, no password, and the same settings-mode, write and save frames as the SP17S005; writes to 0–3, 16–23, 26, 34–39, 51 and 106–111 and the 16–23, 38–39 and 48–51 reads all worked. Only the Voltage page was opened, and Switch and RTC weren't changed. The JBD app also loaded its own NMC defaults onto that board (hardware cell high 4.35 V), so it must be set with the card before it ships. Its Bluetooth module looks able to hold a password: a pack whose parameter password is set may refuse the factory app later.
+  - **Confirmed on the real pack (owner, 2026-12-20/21):** a 16S pack at about 59.2 V, set with a debug build: all 49 settings written and read back; the JBD app's Voltage, Current, Temperature, Balance and Static Cap pages matched the card, and its Function page showed Switch off, RTC on. After a power-cycle (J2 then J1 out, J1 then J2 in) the settings were unchanged. `confirmedOnHardware = true`, so release 0.5 sets the DB20SA02. That pack was set with an estimated tested Ah and saved without resistance and delta: run it again with its DSF40 result before it ships.
+  - For a test build on a phone that has the staff release app: the two are signed differently, so swapping deletes the log sheet. Share it first, or use another phone.
 
 ### Getting the app to staff (owner decision, 2026-10-28)
 
