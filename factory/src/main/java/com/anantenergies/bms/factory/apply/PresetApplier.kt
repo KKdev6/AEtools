@@ -19,15 +19,11 @@ data class Mismatch(val setting: JbdSetting, val expected: Int, val actual: Int?
 
 sealed interface ApplyResult {
     /**
-     * Everything was written and saved. [mismatches] lists settings that didn't stick;
-     * [wrongBoardRating] is set when discharge over current read back below the board's rating.
+     * Everything was written and saved. [mismatches] lists settings that didn't stick. There is no
+     * board-rating check: 50 A and 60 A boards both take the card's values (owner, 2026-12-21).
      */
-    data class Applied(
-        val readBack: Map<JbdSetting, Int>,
-        val mismatches: List<Mismatch>,
-        val wrongBoardRating: Double?,
-    ) : ApplyResult {
-        val passed: Boolean get() = mismatches.isEmpty() && wrongBoardRating == null
+    data class Applied(val readBack: Map<JbdSetting, Int>, val mismatches: List<Mismatch>) : ApplyResult {
+        val passed: Boolean get() = mismatches.isEmpty()
     }
 
     /**
@@ -106,14 +102,11 @@ class PresetApplier(private val board: BoardChannel, private val allowUnconfirme
         val readBack = readAll(plan.profile)
             ?: return ApplyResult.Failed(ApplyResult.Stage.READ_BACK, null, "Couldn't read the settings back", saved = true)
         val mismatches = plan.writes.filter { readBack[it.setting] != it.raw }.map { Mismatch(it.setting, it.raw, readBack[it.setting]) }
-        val discharge = readBack[JbdSetting.DISCHARGE_OVER_CURRENT]?.let { JbdSetting.DISCHARGE_OVER_CURRENT.encoding.fromRaw(it) }
-        val wrongRating = discharge?.takeIf { it < plan.profile.ratedDischargeAmps - RATING_TOLERANCE_A }
-        return ApplyResult.Applied(readBack, mismatches, wrongRating)
+        return ApplyResult.Applied(readBack, mismatches)
     }
 
     private companion object {
         /** The chip-type probe's reply has register byte 00, like the enter reply. */
         const val PROBE_REPLY = 0x00
-        const val RATING_TOLERANCE_A = 0.5
     }
 }

@@ -93,12 +93,11 @@ class PresetApplierTest {
     }
 
     @Test
-    fun `40 A board is caught`() = runTest {
-        board.fault = SettingsFault.LOW_RATED_BOARD
+    fun `discharge over current is the card's 60 A on a 50 A board, and passes`() = runTest {
+        // The board string says 50A; the card's 60 A goes on regardless (owner, 2026-12-21).
         val result = applier().let { it.apply(plan(it)) } as ApplyResult.Applied
-        assertFalse(result.passed)
-        assertEquals(40.0, result.wrongBoardRating!!, 0.001)
-        assertEquals(listOf(JbdSetting.DISCHARGE_OVER_CURRENT), result.mismatches.map { it.setting })
+        assertTrue(result.mismatches.toString(), result.passed)
+        assertEquals(JbdSetting.DISCHARGE_OVER_CURRENT.encoding.toRaw(60.0), board.stored(JbdSetting.DISCHARGE_OVER_CURRENT.address))
     }
 
     @Test
@@ -126,16 +125,7 @@ class PresetApplierTest {
         assertEquals(3231, db20.stored(JbdSetting.CHARGE_HIGH_TEMP.address))
         assertEquals(4140, db20.stored(JbdSetting.SOC_100.address))
         assertEquals(0x004E, db20.stored(JbdSetting.FUNCTIONS.address))
-    }
-
-    @Test
-    fun `50 A DB20SA02 is caught`() = runTest {
-        val db20 = SimulatedSettingsBoard.db20sa02().apply { fault = SettingsFault.LOW_RATED_BOARD }
-        val applier = applier(db20)
-        val plan = WritePlan.create(BmsModels.DB20SA02, PackModel.DB20SA02_60V_32AH, applier.readAll(BmsModels.DB20SA02)!!)
-        val result = applier.apply(plan) as ApplyResult.Applied
-        assertFalse(result.passed)
-        assertEquals(50.0, result.wrongBoardRating!!, 0.001)
+        assertEquals(JbdSetting.DISCHARGE_OVER_CURRENT.encoding.toRaw(60.0), db20.stored(JbdSetting.DISCHARGE_OVER_CURRENT.address))
     }
 
     private suspend fun TestScope.assertNothingSavedAfter(expectedSetting: JbdSetting?) {

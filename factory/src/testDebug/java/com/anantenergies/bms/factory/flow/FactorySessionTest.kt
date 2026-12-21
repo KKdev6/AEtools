@@ -95,16 +95,6 @@ class FactorySessionTest {
     }
 
     @Test
-    fun `40 A board stops before Done`() = runTest {
-        board.fault = SettingsFault.LOW_RATED_BOARD
-        val session = session()
-        session.throughApply()
-        val result = (session.step.value as Step.Applied).result as ApplyResult.Applied
-        assertEquals(40.0, result.wrongBoardRating!!, 0.001)
-        assertFalse(result.passed)
-    }
-
-    @Test
     fun `a value that doesn't stick is caught by the read-back and stops before Done`() = runTest {
         board.fault = SettingsFault.VALUE_DOES_NOT_STICK
         val session = session()

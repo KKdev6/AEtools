@@ -19,7 +19,6 @@ import com.anantenergies.bms.factory.model.BmsModelProfile
 import com.anantenergies.bms.ui.components.OutlineButton
 import com.anantenergies.bms.ui.components.PrimaryButton
 import com.anantenergies.bms.ui.theme.AeTheme
-import java.util.Locale
 
 @Composable
 fun ApplyingScreen(step: Step.Applying) {
@@ -65,14 +64,6 @@ fun AppliedScreen(step: Step.Applied, onReadBack: () -> Unit, onRetry: () -> Uni
 
 @Composable
 private fun ReadBackSummary(result: ApplyResult.Applied, total: Int, profile: BmsModelProfile) {
-    val rating = result.wrongBoardRating
-    if (rating != null) {
-        MessageCard(
-            "This is a %.0f A board. Do not ship.".format(Locale.ROOT, rating),
-            listOf("Discharge over current reads back as %.0f A instead of 60 A.".format(Locale.ROOT, rating)),
-            Tone.ERROR,
-        )
-    }
     if (result.mismatches.isEmpty()) {
         MessageCard("All $total settings written and read back", emptyList(), Tone.OK)
     } else {

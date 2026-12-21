@@ -23,7 +23,6 @@ enum class SettingsFault(val label: String) {
     REFUSE_WRITE("Refuses one write"),
     SILENT_WRITE("Doesn't answer one write"),
     VALUE_DOES_NOT_STICK("One value doesn't stick"),
-    LOW_RATED_BOARD("Board below 60 A"),
     LINK_DROP_MID_APPLY("Link drops mid-apply"),
 }
 
@@ -49,9 +48,6 @@ class SimulatedSettingsBoard(var fault: SettingsFault = SettingsFault.NONE, init
 
     /** What register 0x05 answers; change it to try an unknown board. */
     var boardName = "SP17S005P17S50A"
-
-    /** What discharge over current saves as under [SettingsFault.LOW_RATED_BOARD]. */
-    var lowRatedAmps = 40.0
 
     private val stored = initial.toMutableMap()
     private val pending = mutableMapOf<Int, Int>()
@@ -163,8 +159,6 @@ class SimulatedSettingsBoard(var fault: SettingsFault = SettingsFault.NONE, init
         for ((address, value) in pending) {
             when {
                 fault == SettingsFault.VALUE_DOES_NOT_STICK && address == faultySetting.address -> Unit
-                fault == SettingsFault.LOW_RATED_BOARD && address == JbdSetting.DISCHARGE_OVER_CURRENT.address ->
-                    stored[address] = JbdSetting.DISCHARGE_OVER_CURRENT.encoding.toRaw(lowRatedAmps)
                 else -> stored[address] = value
             }
         }
@@ -254,10 +248,9 @@ class SimulatedSettingsBoard(var fault: SettingsFault = SettingsFault.NONE, init
             ).forEach { (setting, volts) -> set(setting, volts) }
         }
 
-        /** A pretend DB20SA02. Its low-rated variant is the 50 A board. */
+        /** A pretend DB20SA02 (a 50 A board, like the first real one). */
         fun db20sa02(): SimulatedSettingsBoard = SimulatedSettingsBoard(initial = DB20SA02_INITIAL).apply {
             boardName = "DB20SA02L2050A"
-            lowRatedAmps = 50.0
         }
 
         private fun u(byte: Byte) = byte.toInt() and 0xFF

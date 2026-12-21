@@ -27,7 +27,6 @@ data class BmsModelProfile(
      * board: a read that spans two of its groups may be refused.
      */
     val readBlocks: List<IntRange>,
-    val ratedDischargeAmps: Double,
     val lock: SettingsLock,
     val cellCount: Int,
     val chemistry: String,
@@ -78,7 +77,7 @@ data class BmsModelProfile(
 }
 
 object BmsModels {
-    /** JBD SP17S005 (board string `SP17S005P17S50A`), 16S NMC, 60 A. No on-pack lock. */
+    /** JBD SP17S005 (board string `SP17S005P17S50A`), 16S NMC. No on-pack lock. */
     val SP17S005 = BmsModelProfile(
         id = "SP17S005",
         boardPrefix = "SP17S005",
@@ -93,7 +92,6 @@ object BmsModels {
             0..1, 2..3, 8..15, 16..23, 24..25, 26..27, 29..30, 31..31,
             34..37, 38..39, 40..43, 44..47, 48..51, 52..55, 106..111,
         ),
-        ratedDischargeAmps = 60.0,
         lock = SettingsLock.NONE,
         cellCount = 16,
         chemistry = "NMC",

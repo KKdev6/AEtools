@@ -239,7 +239,6 @@ A preset can only be applied to the BMS model it was written for. Each profile h
 
 - id and how to recognise it: the board string from register 0x05 (e.g. `SP17S005P17S50A` starts with `SP17S005`) plus the chip-type probe (`DD A5 00 00 00 00 77` → `01` = new protocol);
 - protocol (old registers or new `FA` addresses), the writable addresses, the read-only ones;
-- rated discharge current (SP17S005: 60 A);
 - lock: none, or a module password/key. The SP17S005 has none, so its flow has no password step. A model with a password gets its own profile, presets (from its own settings card) and a password step;
 - the cell-count and chemistry the presets assume (SP17S005: 16 cells, NMC);
 - the function bits the app sets and clears;
@@ -287,7 +286,7 @@ Owner decision, 2026-12-20: add the DB20SA02 card in version 0.5. The same five 
 | Balance voltage | 3.90 V |
 | Function bits | also Switch off (bit 0) and RTC on (bit 6); the review shows "Charge balance, Switch off, RTC on" and the read-back checks it |
 
-- The board arrives with LFP values; the preset writes every row, and a value that doesn't read back fails the pack as usual. A board that reads back 50 A shows "This is a 50 A board. Do not ship."
+- The board arrives with LFP values; the preset writes every row, and a value that doesn't read back fails the pack as usual.
 - Not written: MOS high temperature (105 / 85 °C, fixed by the board), the hardware delays (left at 8 s), Level2 and short circuit, "Double OC and SC values" (never ticked).
 - After a pass: "Now open this pack in the JBD app (it sets the BMS clock from the phone), set the parameter password, then bind this pack." The JBD app has no date/time option: on connect it reads the BMS clock (register 0x06) and, if it answers and is 30 minutes or more off the phone, writes the phone's time. Owner decision, 2026-12-21: leave the clock to the JBD app; the factory app neither reads nor sets it.
 - The card's power-cycle, manual checks, tested Ah, resistance and delta follow the owner decisions of 2026-11-07 and 2026-12-21 (no power-cycle step; nothing typed but the pack model; nothing stored).
@@ -296,17 +295,17 @@ Owner decision, 2026-12-20: add the DB20SA02 card in version 0.5. The same five 
 
 Owner decision, 2026-12-21 (version 0.6): scan → pack model → review → write → Done. Nothing typed but the pack model, nothing stored.
 
-Connect (scan the pack's QR label or tap the BMS in the list) → identify the BMS model → choose the pack model (each shows its card and capacity) → read every current value → if the BMS's cell count (address 31) isn't the profile's, stop: "Wrong cell count: nothing was written" → review screen listing every setting, current value → new value → write → read everything back and compare → if all correct, read live cells and temperatures and show **Done**: "All N settings written and checked", the two checks below, the live cell delta, the profile's JBD app reminder, and **Scan next pack**, which goes back to the board list and opens the QR scanner at once.
+Connect (scan the pack's QR label or tap the BMS in the list) → identify the BMS model → choose the pack model (each shows its card and capacity) → read every current value → if the BMS's cell count (address 31) isn't the profile's, stop: "Wrong cell count: nothing was written" → review screen listing every setting, current value → new value → write → read everything back and compare → if all correct, read live cells and temperatures and show **Done**: a solid green banner with a tick, **PASS** and "All N settings written and checked" (owner's choice of design, 2026-12-21), the two checks below, the live cell delta, the profile's JBD app reminder, and **Scan next pack**, which goes back to the board list and opens the QR scanner at once.
 
-- Discharge over current must read back as 60 A. If it reads lower: **"This is a 40 A board. Do not ship."** (the number is what it read). That and any other failure stay on the Stopped screen with Try again (or Read the settings back after an unconfirmed save) and Scan next pack.
-- Any mismatch on read-back fails the pack and lists the settings that didn't stick.
+- No board-rating check (owner decision, 2026-12-21): the boards are 50 A or 60 A, and both get the card's values, discharge over current 60 A included. Both real boards so far say 50A in their board string (`SP17S005P17S50A`, `DB20SA02L2050A`) and stored 60 A as written.
+- Any mismatch on read-back fails the pack and lists the settings that didn't stick. That and any other failure stay on the Stopped screen with Try again (or Read the settings back after an unconfirmed save) and Scan next pack.
 - Owner decision, 2026-11-07: no power-cycle step. The read-back runs on the same connection, so it shows what the BMS reports then, not what it holds after a restart. The one power-cycle instruction left: after a stopped write, "If the link dropped, power-cycle the BMS before trying again", because the board may still be in settings mode.
 - QR connect works as in the customer app ("QR connect" above) and shares its `core/qr` code. A found BMS goes to identify and pack details; nothing is remembered between packs.
 - The board list keeps each BMS in the order it was first heard, so the cards don't move; only the dBm number updates.
 
 ### Checks on the Done screen
 
-Automatic, on a live 0x03/0x04 reading straight after the read-back: 16 cells; every enabled temperature sensor at room temperature ±3 °C. A failed one shows "Check before sealing the pack" and a Check again button. The live cell delta is shown for information. The read-back already covers every setting written, function bits included.
+Automatic, on a live 0x03/0x04 reading straight after the read-back: 16 cells; every enabled temperature sensor at room temperature ±3 °C. A failed one turns the banner orange with "!", **CHECK BEFORE SEALING** and "All N settings written. One check needs a look.", marks the check "Check", and shows a Check again button. Stopped screens keep their plain red message (owner, 2026-12-21: no big "do not ship" screen). The live cell delta is shown for information. The read-back already covers every setting written, function bits included.
 
 Owner decision, 2026-12-21: no operator name, pack number, tested Ah, resistance or end-of-charge delta, and no 15 mV delta rule. Owner decision, 2026-11-07: no ticks for the card's manual checks.
 
@@ -320,7 +319,7 @@ JBD's binding is an account record on JBD's server (see `docs/jbd-write-protocol
 
 ### Testing without hardware
 
-The simulated JBD board (debug builds) gains write support: register store, settings mode, save versus exit-without-save, and fault injection (refused write, timeout, value that doesn't stick, 40 A board, link drop mid-apply). Encoding tests use the frames from the real-board capture in `docs/jbd-write-protocol.md`.
+The simulated JBD board (debug builds) gains write support: register store, settings mode, save versus exit-without-save, and fault injection (refused write, timeout, value that doesn't stick, link drop mid-apply). Encoding tests use the frames from the real-board capture in `docs/jbd-write-protocol.md`.
 
 ### Factory milestones
 
@@ -341,7 +340,7 @@ The simulated JBD board (debug builds) gains write support: register store, sett
 - **F5. Simpler flow, QR, log files (version 0.4, owner's change list, 2026-11-07).** No power-cycle step, no operator ticks, accepted Ah range, cards that stay still, QR connect, Share and Delete per CSV (details in the sections above). `flow/QrFinder` is the QR search; `ui/ScannedBoard` keeps the list's order. The customer app's code wasn't touched.
   - Tested: 157 unit tests pass; the debug build was run on the emulator with the simulated board (Ah limit, read-back, checks, delta rule, each fault, log files and delete); the release APK updated over 0.3 with the same key and its QR scanner opened and closed.
   - Not yet tried on hardware: a real pack through the new flow (the live read now comes straight after the save, on the same connection), a real QR scan in this app, and the steady list with real boards advertising.
-- **F6. DB20SA02 (version 0.5, owner's choice, 2026-12-20).** `BmsModels.DB20SA02` and its two presets (section above); profiles carry their function bits, pass-screen text and `confirmedOnHardware`. Debug builds list "Simulated DB20SA02" too, which starts with the card's LFP values, Switch on and RTC off; the fault picker sets both simulated boards, and its "Board below 60 A" fault is 40 A on the SP17S005 and 50 A on the DB20SA02.
+- **F6. DB20SA02 (version 0.5, owner's choice, 2026-12-20).** `BmsModels.DB20SA02` and its two presets (section above); profiles carry their function bits, pass-screen text and `confirmedOnHardware`. Debug builds list "Simulated DB20SA02" too, which starts with the card's LFP values, Switch on and RTC off; the fault picker sets both simulated boards.
   - Tested: all unit tests pass, including the whole DB20SA02 flow against its simulated board in the staff setting, the real board's 0x05 reply, and a test that a model not yet confirmed on hardware is only recognised in debug builds.
   - The profile takes the SP17S005's addresses and read groups; Switch = bit 0 and RTC = bit 6 come from the JBD app's function list.
   - Owner's Bluetooth log, 2026-12-20 (details in `docs/jbd-write-protocol.md`, "DB20SA02 capture"): board string `DB20SA02L2050A`, chip type 1, no password, and the same settings-mode, write and save frames as the SP17S005; writes to 0–3, 16–23, 26, 34–39, 51 and 106–111 and the 16–23, 38–39 and 48–51 reads all worked. Only the Voltage page was opened, and Switch and RTC weren't changed. The JBD app also loaded its own NMC defaults onto that board (hardware cell high 4.35 V), so it must be set with the card before it ships. Its Bluetooth module looks able to hold a password: a pack whose parameter password is set may refuse the factory app later.
