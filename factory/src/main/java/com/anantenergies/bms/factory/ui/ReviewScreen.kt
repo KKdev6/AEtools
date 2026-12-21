@@ -38,10 +38,10 @@ fun ReviewScreen(step: Step.Review, onApply: () -> Unit, onEdit: () -> Unit) {
         ) {
             item {
                 AeCard(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CardTitle("Pack ${step.details.packNumber}")
-                    Text(step.details.pack.label, style = AeTheme.type.bodyLarge, color = AeTheme.colors.textPrimary)
+                    CardTitle("Pack")
+                    Text(plan.pack.label, style = AeTheme.type.bodyLarge, color = AeTheme.colors.textPrimary)
                     Text(
-                        "${plan.pack.preset.name} · ${plan.pack.preset.cardRevision} · tested %.2f Ah".format(Locale.ROOT, plan.testedAh),
+                        "${plan.pack.preset.name} · ${plan.pack.preset.cardRevision} · capacity %.1f Ah".format(Locale.ROOT, plan.pack.capacityAh),
                         style = AeTheme.type.small,
                         color = AeTheme.colors.textSecondary,
                     )
@@ -59,7 +59,7 @@ fun ReviewScreen(step: Step.Review, onApply: () -> Unit, onEdit: () -> Unit) {
             }
             item {
                 Text(
-                    "$changes of ${plan.writes.size} settings change. The current values are kept as a backup.",
+                    "$changes of ${plan.writes.size} settings change.",
                     style = AeTheme.type.body,
                     color = AeTheme.colors.textSecondary,
                 )
@@ -68,7 +68,7 @@ fun ReviewScreen(step: Step.Review, onApply: () -> Unit, onEdit: () -> Unit) {
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton("Write ${plan.writes.size} settings to the BMS", onApply, Modifier.fillMaxWidth())
-            OutlineButton("Change pack details", onEdit, Modifier.fillMaxWidth())
+            OutlineButton("Change pack model", onEdit, Modifier.fillMaxWidth())
         }
     }
 }

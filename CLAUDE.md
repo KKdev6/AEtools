@@ -209,20 +209,20 @@ Future (not now): JK BMS driver (JK BD series boards), data logging/export, mult
 
 ## Factory app (internal only)
 
-Owner decision, 2026-10-27. **AEtools Factory** applies a whole settings preset to a pack's BMS in one go, verifies it, and keeps a log sheet, so staff no longer type each setting into the JBD app. Staff phones only: never on the Play Store for customers (sideload the APK, or a Play internal testing track at most).
+Owner decision, 2026-10-27. **AEtools Factory** applies a whole settings preset to a pack's BMS in one go and verifies it, so staff no longer type each setting into the JBD app. Staff phones only: never on the Play Store for customers (sideload the APK, or a Play internal testing track at most).
 
 ### Layout (same repository)
 
 ```
 app/       customer app "AEtools" (com.anantenergies.bms), read-only; depends on core/ only
-factory/   "AEtools Factory" (com.anantenergies.bms.factory); all write code, profiles, presets, apply/verify, checklist, log sheet
+factory/   "AEtools Factory" (com.anantenergies.bms.factory); all write code, profiles, presets, apply/verify, after-write checks
 core/      shared, read-only: ble/, domain/, the JBD read frames and parser, theme, fonts, brand assets
 docs/      jbd-write-protocol.md (decoded commands, confirmed against a real-board capture)
 ```
 
 - `app` must never depend on `factory`. A build check fails if it does, and the customer app's read-only test stays.
 - Moving the shared code from `app/` into `core/` is a mechanical move with no behaviour change. All of the customer app's tests must still pass afterwards.
-- The factory app uses the same theme, fonts and logo, and the same tech stack. No new libraries without asking. The log sheet is a CSV file in app storage, shared with Android's share sheet.
+- The factory app uses the same theme, fonts and logo, and the same tech stack. No new libraries without asking. It stores nothing about the packs (since 0.6).
 
 ### Write protocol
 
@@ -244,13 +244,13 @@ A preset can only be applied to the BMS model it was written for. Each profile h
 - the cell-count and chemistry the presets assume (SP17S005: 16 cells, NMC);
 - the function bits the app sets and clears;
 - what staff do in the JBD app after a pass (shown on the pass screen);
-- whether it is confirmed on hardware. Release builds treat an unconfirmed model as unknown and write nothing; debug builds allow it, for the first real-pack trial, with a "Trial" warning on the pack details screen.
+- whether it is confirmed on hardware. Release builds treat an unconfirmed model as unknown and write nothing; debug builds allow it, for the first real-pack trial, with a "Trial" warning on the pack model screen.
 
 On an unknown board the app writes nothing and says so, showing the board string and chip type.
 
 ### Presets: 60V family on SP17S005 (settings card Rev 4.0)
 
-Two presets. Each records its card revision, and the log sheet stores it with every pack.
+Two presets. Each records its card revision, shown on the pack model, review and Done screens.
 
 | Setting | 60V 23Ah (16S5P) | 60V 27 / 32 / 36 / 41Ah (16S6P–9P) |
 |---|---|---|
@@ -266,55 +266,53 @@ Two presets. Each records its card revision, and the log sheet stores it with ev
 | Charge low temp protect / recover | 3 / 8 °C | same |
 | Discharge high temp protect / recover | 60 / 50 °C | same |
 | Discharge low temp protect / recover | −15 / −10 °C | same |
-| MOS high temp protect | Not set: the SP17S005 has no such setting (it refuses address 202 and the JBD app shows none; owner, 2026-10-28). Not on the checklist either | same |
+| MOS high temp protect | Not set: the SP17S005 has no such setting (it refuses address 202 and the JBD app shows none; owner, 2026-10-28) | same |
 | Temperature delays | 5 s each | same |
 | Balance | on, charge balance (never static) | same |
 | Balance voltage / accuracy | 4.09 V / 15 mV | 4.14 V / 15 mV |
 | AveFullVolt / AveEmptyVolt | 4.08 / 2.80 V | 4.13 / 2.80 V |
 | SOC 100…10 % (V per cell) | 4.09 4.03 3.96 3.89 3.82 3.75 3.68 3.58 3.45 3.30 | 4.14 4.06 3.99 3.92 3.84 3.77 3.69 3.60 3.46 3.31 |
 
-Per pack, typed in by the operator: **design capacity and cycle capacity = the Ah this pack gave on test** (DSF40 discharge). The card's expected ranges are 23Ah 18.9–19.7, 27Ah 23.9–24.9, 32Ah 28.0–29.0, 36Ah 32.0–33.2, 41Ah 36.0–37.4 Ah (at 15 A). Owner decision, 2026-11-07: the app accepts the card's range ±4 Ah (23Ah 14.9–23.7, 27Ah 19.9–28.9, 32Ah 24.0–33.0, 36Ah 28.0–37.2, 41Ah 32.0–41.4 Ah), and outside it the operator can't continue ("32Ah packs must be 24.0–33.0 Ah."). There is no warning inside it. Staff choose the pack model (23 / 27 / 32 / 36 / 41Ah); the model picks the preset and the accepted range.
+**Design capacity and cycle capacity** (owner decision, 2026-12-21, replacing the typed tested Ah): a fixed value per pack model, the middle of the card's expected range at 15 A (23Ah 18.9–19.7, 27Ah 23.9–24.9, 32Ah 28.0–29.0, 36Ah 32.0–33.2, 41Ah 36.0–37.4 Ah), so 23Ah **19.3**, 27Ah **24.4**, 32Ah **28.5**, 36Ah **32.6**, 41Ah **36.7 Ah** (`PackModel.capacityAh`). The card asks for each pack's own tested Ah; the owner accepts that SOC may be a little off until the BMS learns the real capacity over a few cycles. Staff choose the pack model (23 / 27 / 32 / 36 / 41Ah); the model picks the preset and the capacity.
 
 Preset values live in code, are reviewed like code, and have unit tests that encode them to the exact bytes. Staff cannot edit them in the app.
 
 ### Presets: 60V family on DB20SA02 (settings card Rev 4.0, issued 2026-12-09)
 
-Owner decision, 2026-12-20: add the DB20SA02 card in version 0.5. The same five pack models, capacities and accepted ranges as the SP17S005; staff see the models for the board they connected. Card revision in the log: "60V NMC DB20SA02 card Rev 4.0". Its values are the SP17S005 table above except:
+Owner decision, 2026-12-20: add the DB20SA02 card in version 0.5. The same five pack models and capacities as the SP17S005; staff see the models for the board they connected. Card revision: "60V NMC DB20SA02 card Rev 4.0". Its values are the SP17S005 table above except:
 
 | Setting | Both presets |
 |---|---|
 | Charge high temp protect / recover | 50 / 45 °C |
 | Balance voltage | 3.90 V |
-| Function bits | also Switch off (bit 0) and RTC on (bit 6); the checklist's fourth check reads "Charge balance on, Switch off, RTC on" |
+| Function bits | also Switch off (bit 0) and RTC on (bit 6); the review shows "Charge balance, Switch off, RTC on" and the read-back checks it |
 
 - The board arrives with LFP values; the preset writes every row, and a value that doesn't read back fails the pack as usual. A board that reads back 50 A shows "This is a 50 A board. Do not ship."
 - Not written: MOS high temperature (105 / 85 °C, fixed by the board), the hardware delays (left at 8 s), Level2 and short circuit, "Double OC and SC values" (never ticked).
 - After a pass: "Now open this pack in the JBD app (it sets the BMS clock from the phone), set the parameter password, then bind this pack." The JBD app has no date/time option: on connect it reads the BMS clock (register 0x06) and, if it answers and is 30 minutes or more off the phone, writes the phone's time. Owner decision, 2026-12-21: leave the clock to the JBD app; the factory app neither reads nor sets it.
-- The card's power-cycle and manual checks follow the owner decisions of 2026-11-07 above (no power-cycle step, no operator ticks).
+- The card's power-cycle, manual checks, tested Ah, resistance and delta follow the owner decisions of 2026-11-07 and 2026-12-21 (no power-cycle step; nothing typed but the pack model; nothing stored).
 
 ### Apply flow
 
-Connect (scan the pack's QR label or tap the BMS in the list) → identify the BMS model → choose pack model → enter pack number and tested Ah → screen listing every setting, current value → new value → read and keep a backup of all current values → apply → read everything back and compare → checklist → save the log entry → reminder: "Now bind this pack in the JBD app."
+Owner decision, 2026-12-21 (version 0.6): scan → pack model → review → write → Done. Nothing typed but the pack model, nothing stored.
 
-- Discharge over current must read back as 60 A. If it reads 40 A: **"This is a 40 A board. Do not ship."**
+Connect (scan the pack's QR label or tap the BMS in the list) → identify the BMS model → choose the pack model (each shows its card and capacity) → read every current value → review screen listing every setting, current value → new value → write → read everything back and compare → if all correct, read live cells and temperatures and show **Done**: "All N settings written and checked", the two checks below, the live cell delta, the profile's JBD app reminder, and **Scan next pack**, which goes back to the board list and opens the QR scanner at once.
+
+- Discharge over current must read back as 60 A. If it reads lower: **"This is a 40 A board. Do not ship."** (the number is what it read). That and any other failure stay on the Stopped screen with Try again (or Read the settings back after an unconfirmed save) and Scan next pack.
 - Any mismatch on read-back fails the pack and lists the settings that didn't stick.
 - Owner decision, 2026-11-07: no power-cycle step. The read-back runs on the same connection, so it shows what the BMS reports then, not what it holds after a restart. The one power-cycle instruction left: after a stopped write, "If the link dropped, power-cycle the BMS before trying again", because the board may still be in settings mode.
 - QR connect works as in the customer app ("QR connect" above) and shares its `core/qr` code. A found BMS goes to identify and pack details; nothing is remembered between packs.
 - The board list keeps each BMS in the order it was first heard, so the cards don't move; only the dBm number updates.
 
-### Checklist (automatic where the app can measure it)
+### Checks on the Done screen
 
-Automatic: 16 cells; every enabled temperature sensor at room temperature ±3 °C; all values read back after writing; balance set to charge balance. Live cell delta is shown.
+Automatic, on a live 0x03/0x04 reading straight after the read-back: 16 cells; every enabled temperature sensor at room temperature ±3 °C. A failed one shows "Check before sealing the pack" and a Check again button. The live cell delta is shown for information. The read-back already covers every setting written, function bits included.
 
-Typed by the operator: name (remembered), resistance, and end-of-charge delta, which must be 15 mV or less: over 15 mV fails the pack, and over 30 mV also says to top-balance with the NEEY.
+Owner decision, 2026-12-21: no operator name, pack number, tested Ah, resistance or end-of-charge delta, and no 15 mV delta rule. Owner decision, 2026-11-07: no ticks for the card's manual checks.
 
-Owner decision, 2026-11-07: the app no longer asks the operator to tick the card's manual checks (J2 then J1 plugged, protection counts reset, 80 A DC fuse, charger output, leads secured) and doesn't record them.
+### No log sheet
 
-### Log sheet
-
-One row per pack that reaches the checklist: date and time, operator, pack number, pack model, BMS model and MAC, preset and card revision, tested Ah, resistance (typed in), end-of-charge delta, each automatic check result, pass/fail, and the settings read back. A pack that stops at writing or read-back gets no row (owner decision, 2026-11-07). Kept on the phone and exported as CSV.
-
-Files: new packs go to `files/pack-log-v2.csv`. A version that changes the columns starts a new file; `pack-log.csv` is the file from before 0.4. The Log sheet screen lists each CSV with Share and Delete; Delete asks first, because a deleted file can't be recovered.
+Owner decision, 2026-12-21: the app stores nothing about the packs (no CSV, no remembered operator; the DataStore library is gone from `factory/`). Log sheet files from earlier versions (`files/pack-log.csv`, `files/pack-log-v2.csv`) stay in app storage, unused and unreachable, until the app is uninstalled; the owner chose to leave them. The Bluetooth Log button stays: it keeps the traffic in memory only, for troubleshooting.
 
 ### Binding
 
@@ -347,21 +345,23 @@ The simulated JBD board (debug builds) gains write support: register store, sett
   - Tested: all unit tests pass, including the whole DB20SA02 flow against its simulated board in the staff setting, the real board's 0x05 reply, and a test that a model not yet confirmed on hardware is only recognised in debug builds.
   - The profile takes the SP17S005's addresses and read groups; Switch = bit 0 and RTC = bit 6 come from the JBD app's function list.
   - Owner's Bluetooth log, 2026-12-20 (details in `docs/jbd-write-protocol.md`, "DB20SA02 capture"): board string `DB20SA02L2050A`, chip type 1, no password, and the same settings-mode, write and save frames as the SP17S005; writes to 0–3, 16–23, 26, 34–39, 51 and 106–111 and the 16–23, 38–39 and 48–51 reads all worked. Only the Voltage page was opened, and Switch and RTC weren't changed. The JBD app also loaded its own NMC defaults onto that board (hardware cell high 4.35 V), so it must be set with the card before it ships. Its Bluetooth module looks able to hold a password: a pack whose parameter password is set may refuse the factory app later.
-  - **Confirmed on the real pack (owner, 2026-12-20/21):** a 16S pack at about 59.2 V, set with a debug build: all 49 settings written and read back; the JBD app's Voltage, Current, Temperature, Balance and Static Cap pages matched the card, and its Function page showed Switch off, RTC on. After a power-cycle (J2 then J1 out, J1 then J2 in) the settings were unchanged. `confirmedOnHardware = true`, so release 0.5 sets the DB20SA02. That pack was set with an estimated tested Ah and saved without resistance and delta: run it again with its DSF40 result before it ships.
-  - For a test build on a phone that has the staff release app: the two are signed differently, so swapping deletes the log sheet. Share it first, or use another phone.
+  - **Confirmed on the real pack (owner, 2026-12-20/21):** a 16S pack at about 59.2 V, set with a debug build: all 49 settings written and read back; the JBD app's Voltage, Current, Temperature, Balance and Static Cap pages matched the card, and its Function page showed Switch off, RTC on. After a power-cycle (J2 then J1 out, J1 then J2 in) the settings were unchanged. `confirmedOnHardware = true`, so release 0.5 sets the DB20SA02. That pack was set with an estimated capacity; if it wasn't the middle of the card's range, set it again with 0.6.
+  - A test (debug) build and the staff release build are signed differently: one has to be uninstalled before the other installs.
+- **F7. Scan, pick, review, write (version 0.6, owner's change, 2026-12-21).** Removed the checklist screen, the log sheet (`checklist/PackLog`, its screens, FileProvider, CSV sharing), `data/OperatorStore` and DataStore, the pack number and the typed tested Ah. `PackModel.capacityAh` is written instead. A pass goes from the write straight to `Step.Done` (`ui/DoneScreen`) with the cell and temperature checks; failures stay on `Step.Applied`. "Scan next pack" (`FactoryViewModel.scanNextPack`) opens the QR scanner on the board list.
+  - Tested: all unit tests pass; the debug build was run on the emulator with the simulated DB20SA02 (pack model with capacities, review, write, Done with both checks, Scan next pack opening Google's scanner).
 
 ### Getting the app to staff (owner decision, 2026-10-28)
 
 - Staff phones get the **release** APK as a WhatsApp file. Never send the debug APK: it lists the simulated board and its fault picker.
 - Build it with `./gradlew :factory:assembleRelease` with `keystore.properties` in place; it comes out as `factory/build/outputs/apk/release/factory-release.apk`. It is signed with the same key as the customer app. A phone only accepts an update signed with the same key, so never build a staff APK without it.
 - Before every APK sent to staff, raise `versionCode` (by 1) and `versionName` in `factory/build.gradle.kts`; Android refuses an update with the same or a lower `versionCode`. The first screen shows "AEtools Factory version …" so staff can check they have the latest.
-- On the phone: open the file in WhatsApp → allow "Install unknown apps" for WhatsApp once → Install (if Play Protect warns, "More details → Install anyway"). Updating keeps the log sheet; uninstalling deletes it, so share the CSV first.
+- On the phone: open the file in WhatsApp → allow "Install unknown apps" for WhatsApp once → Install (if Play Protect warns, "More details → Install anyway"). Since 0.6 the app stores nothing, so updating or uninstalling loses nothing.
 
 ### Adding a new settings card (owner decision, 2026-10-28)
 
 The owner sends the new card as a PDF. Then:
 
-1. **Same BMS model (SP17S005)**, e.g. a new pack family or a new revision: add or update the presets in `factory/model/Presets.kt` (one `Preset` per column of the card, with its `cardRevision`) and the `PackModel` entries (label, preset, expected capacity range; the accepted range follows from it). A new revision replaces the old preset values; the log sheet keeps the revision each pack was set with.
+1. **Same BMS model (SP17S005)**, e.g. a new pack family or a new revision: add or update the presets in `factory/model/Presets.kt` (one `Preset` per column of the card, with its `cardRevision`) and the `PackModel` entries (label, preset, expected capacity range; the capacity written is its middle). A new revision replaces the old preset values.
 2. **New BMS model** (a different board string from register 0x05): also add a `BmsModelProfile` in `BmsModels`. Before writing to it, get from the owner: the board string (the factory app's Log shows it), and one Bluetooth HCI snoop log of the JBD app reading the parameter pages and changing one setting, to confirm the protocol, read groups and addresses. Ask whether it has a password/key lock.
 3. Card items the board can't take over Bluetooth go in `setByHand`. Never add Level2 OC, short circuit, cell count or NTC bits to `writable`.
 4. Unit tests: each new preset's values encoded to exact register values (like `PresetsTest`), and every new card item covered. Build, run all tests, raise `versionCode`/`versionName`, and tell the owner to send the new release APK to staff.

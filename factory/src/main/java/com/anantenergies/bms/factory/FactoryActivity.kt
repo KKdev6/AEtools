@@ -3,17 +3,14 @@ package com.anantenergies.bms.factory
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.core.content.FileProvider
 import com.anantenergies.bms.factory.ui.FactoryApp
 import com.anantenergies.bms.factory.ui.FactoryViewModel
 import com.anantenergies.bms.ui.theme.AeTheme
-import java.io.File
 
 class FactoryActivity : ComponentActivity() {
     private val vm: FactoryViewModel by viewModels()
@@ -30,25 +27,9 @@ class FactoryActivity : ComponentActivity() {
                     vm = vm,
                     onRequestPermissions = { permissions.launch(vm.requiredPermissions) },
                     onEnableBluetooth = { enableBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) },
-                    onShareLogSheet = ::shareLogSheet,
                 )
             }
         }
-    }
-
-    /** Hands one CSV to Android's share sheet (email, Drive, WhatsApp…). */
-    private fun shareLogSheet(file: File) {
-        if (!file.exists()) {
-            Toast.makeText(this, "No packs logged yet", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
-        val send = Intent(Intent.ACTION_SEND)
-            .setType("text/csv")
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .putExtra(Intent.EXTRA_SUBJECT, "AEtools Factory log sheet")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        startActivity(Intent.createChooser(send, "Share the log sheet"))
     }
 
     override fun onResume() {

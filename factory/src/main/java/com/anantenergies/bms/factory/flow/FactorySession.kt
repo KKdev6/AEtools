@@ -10,9 +10,7 @@ import com.anantenergies.bms.factory.apply.PresetApplier
 import com.anantenergies.bms.factory.apply.WritePlan
 import com.anantenergies.bms.factory.checklist.AutoCheck
 import com.anantenergies.bms.factory.checklist.Checklist
-import com.anantenergies.bms.factory.checklist.ChecklistInput
 import com.anantenergies.bms.factory.checklist.LiveReading
-import com.anantenergies.bms.factory.checklist.PackLogEntry
 import com.anantenergies.bms.factory.model.BmsModelProfile
 import com.anantenergies.bms.factory.model.PackModel
 import com.anantenergies.bms.factory.protocol.GattBoardChannel
@@ -24,9 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** The board being worked on. */
 data class Board(val name: String, val address: String)
-
-/** Pack details typed in by the operator. */
-data class PackDetails(val pack: PackModel, val packNumber: String, val testedAh: Double)
 
 /** Where one pack is in the apply flow (CLAUDE.md, Factory app, Apply flow). */
 sealed interface Step {
@@ -40,47 +35,36 @@ sealed interface Step {
     /** A board the app doesn't know: nothing is written. */
     data class UnknownBoard(val board: Board, val identity: BoardIdentity) : Step
 
-    /** [previous] holds what was typed before, when coming back from the review. */
-    data class EnterDetails(val board: Board, val profile: BmsModelProfile, val boardName: String, val previous: PackDetails? = null) : Step
+    /** Choosing the pack model. [previous] is the one chosen before, when coming back from the review. */
+    data class EnterDetails(val board: Board, val profile: BmsModelProfile, val boardName: String, val previous: PackModel? = null) : Step
 
     data class Reading(val board: Board) : Step
 
-    data class Review(val board: Board, val details: PackDetails, val plan: WritePlan) : Step
+    data class Review(val board: Board, val plan: WritePlan) : Step
 
-    data class Applying(val board: Board, val details: PackDetails, val plan: WritePlan, val done: Int, val total: Int) : Step
+    data class Applying(val board: Board, val plan: WritePlan, val done: Int, val total: Int) : Step
 
-    /** Written and read back, or why it stopped. */
-    data class Applied(val board: Board, val details: PackDetails, val plan: WritePlan, val result: ApplyResult) : Step
+    /** Stopped, or written but the read-back found a problem: why, and what to do. */
+    data class Applied(val board: Board, val plan: WritePlan, val result: ApplyResult) : Step
 
-    /** After the pack passed: the automatic checks on a live reading, then what the operator types. */
-    data class Checklist(
+    /** Written and read back correctly, with the automatic checks on a live reading. Nothing is stored. */
+    data class Done(
         val board: Board,
-        val details: PackDetails,
         val plan: WritePlan,
         val verified: ApplyResult.Applied,
         val live: LiveReading?,
-        val auto: List<AutoCheck>,
+        val checks: List<AutoCheck>,
     ) : Step
-
-    /** Written to the log sheet. */
-    data class Logged(val board: Board, val details: PackDetails, val entry: PackLogEntry) : Step
-}
-
-/** Where finished packs go (the log sheet file). */
-fun interface PackLogSink {
-    fun append(entry: PackLogEntry)
 }
 
 /**
- * Drives one pack through connect → identify → details → review → apply and read back → checks → log.
+ * Drives one pack through connect → identify → pack model → review → apply and read back → checks.
  * Each action is a suspend function; the screen calls one at a time and shows [step].
  */
 class FactorySession(
     private val scope: CoroutineScope,
     private val links: GattLinkFactory,
     private val log: TrafficLog?,
-    private val logSheet: PackLogSink = PackLogSink {},
-    private val clock: () -> Long = System::currentTimeMillis,
     /** Debug builds only: also write to BMS models not yet confirmed on hardware. */
     private val allowUnconfirmedBoards: Boolean = false,
 ) {
@@ -108,8 +92,8 @@ class FactorySession(
         }
     }
 
-    /** Reads every current value (the backup) and builds the plan for [details]. */
-    suspend fun review(details: PackDetails) {
+    /** Reads every current value (the backup) and builds the plan for [pack]. */
+    suspend fun review(pack: PackModel) {
         val current = _step.value as? Step.EnterDetails ?: return
         _step.value = Step.Reading(current.board)
         val backup = applier?.readAll(current.profile)
@@ -118,80 +102,47 @@ class FactorySession(
             _step.value = Step.ConnectFailed(current.board, "Couldn't read the BMS settings. Nothing was written. Tap Log to see which read failed.")
             return
         }
-        val plan = WritePlan.create(current.profile, details.pack, details.testedAh, backup)
-        log?.info("Plan: ${details.pack.label}, ${plan.writes.count { it.changes }} of ${plan.writes.size} settings change")
-        _step.value = Step.Review(current.board, details, plan)
+        val plan = WritePlan.create(current.profile, pack, backup)
+        log?.info("Plan: ${pack.label}, ${plan.writes.count { it.changes }} of ${plan.writes.size} settings change")
+        _step.value = Step.Review(current.board, plan)
     }
 
-    /** Back from the review to the details, keeping the connection. */
+    /** Back from the review to the pack model, keeping the connection. */
     fun editDetails() {
         val current = _step.value as? Step.Review ?: return
-        _step.value = Step.EnterDetails(current.board, current.plan.profile, boardName, previous = current.details)
+        _step.value = Step.EnterDetails(current.board, current.plan.profile, boardName, previous = current.plan.pack)
     }
 
+    /** Writes the plan; when everything reads back correctly, runs the checks and shows Done. */
     suspend fun apply() {
         val current = _step.value as? Step.Review ?: return
         val applier = applier ?: return
         val result = applier.apply(current.plan) { done, total ->
-            _step.value = Step.Applying(current.board, current.details, current.plan, done, total)
+            _step.value = Step.Applying(current.board, current.plan, done, total)
         }
         log?.info("Apply result: $result")
-        _step.value = Step.Applied(current.board, current.details, current.plan, result)
+        _step.value = finished(current.board, current.plan, result)
     }
 
     /** After an unconfirmed save: reads everything back on the same connection to see what saved. */
     suspend fun readBack() {
         val current = _step.value as? Step.Applied ?: return
         val result = applier?.verify(current.plan) ?: return
-        _step.value = current.copy(result = result)
+        _step.value = finished(current.board, current.plan, result)
     }
 
-    /** After a pass: reads live cells and temperatures on the same connection and runs the automatic checks. */
-    suspend fun startChecklist() {
-        val current = _step.value as? Step.Applied ?: return
-        val verified = (current.result as? ApplyResult.Applied)?.takeIf { it.passed } ?: return
-        _step.value = checklist(current.board, current.details, current.plan, verified)
+    /** Reads the live values again, e.g. after a sensor was fixed. */
+    suspend fun refreshChecks() {
+        val current = _step.value as? Step.Done ?: return
+        _step.value = done(current.board, current.plan, current.verified)
     }
 
-    /** Reads the live values again, e.g. after the operator fixed a sensor. */
-    suspend fun refreshChecklist() {
-        val current = _step.value as? Step.Checklist ?: return
-        _step.value = checklist(current.board, current.details, current.plan, current.verified)
-    }
+    private suspend fun finished(board: Board, plan: WritePlan, result: ApplyResult): Step =
+        if (result is ApplyResult.Applied && result.passed) done(board, plan, result) else Step.Applied(board, plan, result)
 
-    /** Saves the pack to the log sheet, passed or not. */
-    fun saveChecklist(input: ChecklistInput) {
-        val current = _step.value as? Step.Checklist ?: return
-        val preset = current.plan.pack.preset
-        val problems = Checklist.problems(current.auto, input, preset.setByHand)
-        val entry = PackLogEntry(
-            time = clock(),
-            operator = input.operator.trim(),
-            packNumber = current.details.packNumber,
-            packModel = current.details.pack.label,
-            bmsModel = boardName.ifBlank { current.plan.profile.id },
-            bmsAddress = current.board.address,
-            preset = preset.name,
-            cardRevision = preset.cardRevision,
-            testedAh = current.details.testedAh,
-            resistanceMilliohm = input.resistanceMilliohm,
-            endOfChargeDeltaMv = input.endOfChargeDeltaMv,
-            liveDeltaMv = current.live?.deltaMillivolts,
-            auto = current.auto,
-            setByHand = preset.setByHand,
-            setByHandDone = input.setByHandDone,
-            passed = problems.isEmpty(),
-            problems = problems,
-            readBack = current.verified.readBack,
-        )
-        logSheet.append(entry)
-        log?.info("Logged pack ${entry.packNumber}: ${if (entry.passed) "PASS" else "FAIL"} $problems")
-        _step.value = Step.Logged(current.board, current.details, entry)
-    }
-
-    private suspend fun checklist(board: Board, details: PackDetails, plan: WritePlan, verified: ApplyResult.Applied): Step.Checklist {
+    private suspend fun done(board: Board, plan: WritePlan, verified: ApplyResult.Applied): Step.Done {
         val live = applier?.readLive()
-        return Step.Checklist(board, details, plan, verified, live, Checklist.automatic(plan.profile, verified, live))
+        return Step.Done(board, plan, verified, live, Checklist.automatic(plan.profile, live))
     }
 
     /** Starts again from a fresh read of the same board, e.g. after a failed apply. */

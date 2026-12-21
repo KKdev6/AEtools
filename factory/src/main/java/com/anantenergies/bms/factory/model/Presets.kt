@@ -5,8 +5,8 @@ import kotlin.math.roundToLong
 
 /**
  * A fixed set of settings for one BMS model, from one revision of a settings card. Values are in
- * plain units (V, A, °C, s). Design and cycle capacity are not part of a preset: they are the
- * tested Ah of each pack. Function bits are not either: the plan sets the balance bits.
+ * plain units (V, A, °C, s). Design and cycle capacity are not part of a preset: they come from the
+ * pack model. Function bits are not either: the plan sets them from the BMS model's profile.
  */
 data class Preset(
     val id: String,
@@ -26,7 +26,7 @@ data class Preset(
     }
 }
 
-/** The pack models staff choose from. Each picks its preset and the capacity it should test at. */
+/** The pack models staff choose from. Each picks its preset and the capacity written to the BMS. */
 enum class PackModel(
     val label: String,
     val preset: Preset,
@@ -50,16 +50,12 @@ enum class PackModel(
     /** "32Ah" from "60V 32Ah (16S7P)". */
     val size: String get() = label.split(' ')[1]
 
-    /** The tested capacities the app accepts: the card's range, ±4 Ah. Anything else can't go on. */
-    val acceptedAh: ClosedFloatingPointRange<Double>
-        get() = tenths(expectedAh.start - AH_TOLERANCE)..tenths(expectedAh.endInclusive + AH_TOLERANCE)
-
-    private companion object {
-        const val AH_TOLERANCE = 4.0
-
-        /** Without this, 18.9 − 4 is 14.899999…, which would refuse an exact 14.9. */
-        fun tenths(ah: Double) = (ah * 10).roundToLong() / 10.0
-    }
+    /**
+     * Design and cycle capacity written to the BMS: the middle of the card's expected range, to 0.1 Ah
+     * (owner decision, 2026-12-21: no tested Ah typed per pack). The BMS learns the real capacity over cycles.
+     */
+    val capacityAh: Double
+        get() = ((expectedAh.start + expectedAh.endInclusive) / 2 * 10).roundToLong() / 10.0
 }
 
 /** Settings cards "60V NMC BMS Settings Card — SP17S005" and "— DB20SA02", both Rev 4.0. */

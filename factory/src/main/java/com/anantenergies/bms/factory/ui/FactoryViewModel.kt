@@ -10,23 +10,15 @@ import com.anantenergies.bms.ble.BluetoothStatus
 import com.anantenergies.bms.dev.TrafficLog
 import com.anantenergies.bms.domain.Advertisement
 import com.anantenergies.bms.drivers.jbd.JbdBrand
-import com.anantenergies.bms.factory.checklist.ChecklistInput
-import com.anantenergies.bms.factory.checklist.LogFile
-import com.anantenergies.bms.factory.checklist.LoggedPack
-import com.anantenergies.bms.factory.checklist.PackLogFiles
-import com.anantenergies.bms.factory.checklist.PackLogStore
-import com.anantenergies.bms.factory.data.OperatorStore
 import com.anantenergies.bms.factory.dev.FactoryDev
 import com.anantenergies.bms.factory.flow.Board
 import com.anantenergies.bms.factory.flow.FactorySession
-import com.anantenergies.bms.factory.flow.PackDetails
 import com.anantenergies.bms.factory.flow.QrFinder
 import com.anantenergies.bms.factory.flow.QrStatus
 import com.anantenergies.bms.factory.flow.Step
+import com.anantenergies.bms.factory.model.PackModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -41,27 +33,12 @@ class FactoryViewModel(application: Application) : AndroidViewModel(application)
     /** Raw Bluetooth traffic, so a first real apply can be checked. Internal app: kept in all builds. */
     val log = TrafficLog()
 
-    /** The log sheet: one CSV row per pack, in app storage. */
-    private val logFilesStore = PackLogFiles(application.filesDir)
-    val logSheet: PackLogStore = logFilesStore.current
-
-    private val operators = OperatorStore(application)
-    val operator: StateFlow<String> = operators.operator.stateIn(viewModelScope, SharingStarted.Eagerly, "")
-
-    private val _loggedPacks = MutableStateFlow(logSheet.packs())
-    val loggedPacks: StateFlow<List<LoggedPack>> = _loggedPacks.asStateFlow()
-
-    private val _logFiles = MutableStateFlow(logFilesStore.list())
-    val logFiles: StateFlow<List<LogFile>> = _logFiles.asStateFlow()
-
+    // Nothing about the packs is stored (owner decision, 2026-12-21). Log sheet files from before
+    // version 0.6 stay in app storage, unused, until the app is uninstalled.
     private val session = FactorySession(
         scope = viewModelScope,
         links = FactoryDev.linkFactory(AndroidGattLinkFactory(application), viewModelScope),
         log = log,
-        logSheet = { entry ->
-            logSheet.append(entry)
-            refreshLogSheet()
-        },
         allowUnconfirmedBoards = FactoryDev.allowUnconfirmedBoards,
     )
     val step: StateFlow<Step> = session.step
@@ -87,6 +64,10 @@ class FactoryViewModel(application: Application) : AndroidViewModel(application)
 
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
+
+    /** Set by "Scan next pack": the board list opens the QR scanner as soon as it shows. */
+    private val _openQrScanner = MutableStateFlow(false)
+    val openQrScanner: StateFlow<Boolean> = _openQrScanner.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
 
@@ -156,7 +137,7 @@ class FactoryViewModel(application: Application) : AndroidViewModel(application)
 
     fun qrScreenLeft(rotating: Boolean) = qrFinder.left(rotating)
 
-    fun review(details: PackDetails) = launchOne { session.review(details) }
+    fun review(pack: PackModel) = launchOne { session.review(pack) }
 
     fun editDetails() = session.editDetails()
 
@@ -166,30 +147,22 @@ class FactoryViewModel(application: Application) : AndroidViewModel(application)
 
     fun retry() = launchOne { session.retry() }
 
-    fun startChecklist() = launchOne { session.startChecklist() }
-
-    fun refreshChecklist() = launchOne { session.refreshChecklist() }
-
-    fun saveChecklist(input: ChecklistInput) = launchOne {
-        operators.setOperator(input.operator)
-        session.saveChecklist(input)
-    }
+    fun refreshChecks() = launchOne { session.refreshChecks() }
 
     fun reset() {
         session.reset()
         startScan()
     }
 
-    /** False if the file couldn't be deleted. */
-    fun deleteLogFile(file: LogFile): Boolean {
-        val deleted = logFilesStore.delete(file.file)
-        refreshLogSheet()
-        return deleted
+    /** Back to the board list with the QR scanner opening straight away. */
+    fun scanNextPack() {
+        reset()
+        _openQrScanner.value = true
     }
 
-    private fun refreshLogSheet() {
-        _loggedPacks.value = logSheet.packs()
-        _logFiles.value = logFilesStore.list()
+    /** The board list has opened the scanner (or can't), so it doesn't open again. */
+    fun qrScannerOpened() {
+        _openQrScanner.value = false
     }
 
     /** One action at a time: taps while one is running are ignored. */

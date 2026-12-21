@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,6 +109,15 @@ private fun BoardList(vm: FactoryViewModel) {
                 QrScanResult.Cancelled -> vm.dismissQr()
                 is QrScanResult.Unavailable -> vm.qrFailed(result.message)
             }
+        }
+    }
+
+    // "Scan next pack" on the Done screen: open the scanner without another tap.
+    val openQrScanner by vm.openQrScanner.collectAsStateWithLifecycle()
+    LaunchedEffect(openQrScanner) {
+        if (openQrScanner) {
+            vm.qrScannerOpened()
+            scanQr()
         }
     }
 

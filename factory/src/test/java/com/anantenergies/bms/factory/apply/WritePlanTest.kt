@@ -22,20 +22,11 @@ class WritePlanTest {
     }
 
     @Test
-    fun `design and cycle capacity are the tested Ah`() {
-        val plan = plan(testedAh = 28.47)
-        assertEquals(2847, plan.raw(JbdSetting.DESIGN_CAPACITY))
-        assertEquals(2847, plan.raw(JbdSetting.CYCLE_CAPACITY))
-    }
-
-    @Test
-    fun `capacities outside the accepted range are refused, its ends are not`() {
-        assertEquals(2400, plan(testedAh = 24.0).raw(JbdSetting.DESIGN_CAPACITY))
-        assertEquals(3300, plan(testedAh = 33.0).raw(JbdSetting.DESIGN_CAPACITY))
-        assertEquals(1490, plan(pack = PackModel.V60_23AH, testedAh = 14.9).raw(JbdSetting.DESIGN_CAPACITY))
-        listOf(0.0, 2.85, 23.99, 33.01, 285.0, Double.NaN).forEach { testedAh ->
-            assertThrows(testedAh.toString(), IllegalArgumentException::class.java) { plan(testedAh = testedAh) }
-        }
+    fun `design and cycle capacity are the pack model's fixed capacity`() {
+        assertEquals(2850, plan(pack = PackModel.V60_32AH).raw(JbdSetting.DESIGN_CAPACITY))
+        assertEquals(2850, plan(pack = PackModel.V60_32AH).raw(JbdSetting.CYCLE_CAPACITY))
+        assertEquals(1930, plan(pack = PackModel.V60_23AH).raw(JbdSetting.DESIGN_CAPACITY))
+        assertEquals(1930, plan(pack = PackModel.V60_23AH).raw(JbdSetting.CYCLE_CAPACITY))
     }
 
     @Test
@@ -51,7 +42,7 @@ class WritePlanTest {
 
     @Test
     fun `DB20SA02 plan clears Switch, sets RTC and charge balance, and keeps the other function bits`() {
-        fun functions(before: Int) = WritePlan.create(BmsModels.DB20SA02, PackModel.DB20SA02_60V_32AH, 28.5, backup + (JbdSetting.FUNCTIONS to before))
+        fun functions(before: Int) = WritePlan.create(BmsModels.DB20SA02, PackModel.DB20SA02_60V_32AH, backup + (JbdSetting.FUNCTIONS to before))
             .writes.single { it.setting == JbdSetting.FUNCTIONS }.raw
         assertEquals(0x004E, functions(0x0007))
         assertEquals(0x00EE, functions(0x00A3))
@@ -61,7 +52,7 @@ class WritePlanTest {
     fun `read-only guard - no plan ever writes a setting its profile doesn't allow`() {
         PackModel.entries.forEach { pack ->
             val profile = pack.preset.model
-            val written = WritePlan.create(profile, pack, pack.expectedAh.start, backup).writes.map { it.setting }.toSet()
+            val written = WritePlan.create(profile, pack, backup).writes.map { it.setting }.toSet()
             assertTrue(pack.label, written.all { it in profile.writable })
             assertTrue(pack.label, written.none { it in BmsModelProfile.NEVER_WRITTEN })
             assertEquals(pack.preset.values.size + 3, written.size)
@@ -79,16 +70,16 @@ class WritePlanTest {
     @Test
     fun `a preset can't be planned for another BMS model`() {
         val other = profile.copy(id = "OTHER", boardPrefix = "OTHER")
-        assertThrows(IllegalArgumentException::class.java) { WritePlan.create(other, PackModel.V60_32AH, 28.5, backup) }
+        assertThrows(IllegalArgumentException::class.java) { WritePlan.create(other, PackModel.V60_32AH, backup) }
     }
 
     @Test
     fun `plan needs the function bits from the board`() {
-        assertThrows(IllegalArgumentException::class.java) { WritePlan.create(profile, PackModel.V60_32AH, 28.5, emptyMap()) }
+        assertThrows(IllegalArgumentException::class.java) { WritePlan.create(profile, PackModel.V60_32AH, emptyMap()) }
     }
 
-    private fun plan(pack: PackModel = PackModel.V60_32AH, testedAh: Double = 28.5, functions: Int = 0x0006) =
-        WritePlan.create(profile, pack, testedAh, backup + (JbdSetting.FUNCTIONS to functions))
+    private fun plan(pack: PackModel = PackModel.V60_32AH, functions: Int = 0x0006) =
+        WritePlan.create(profile, pack, backup + (JbdSetting.FUNCTIONS to functions))
 
     private fun WritePlan.raw(setting: JbdSetting) = writes.single { it.setting == setting }.raw
 

@@ -167,16 +167,11 @@ class PresetsTest {
     }
 
     @Test
-    fun `accepted capacity is the card's range plus and minus 4 Ah`() {
-        assertEquals(14.9..23.7, PackModel.V60_23AH.acceptedAh)
-        assertEquals(19.9..28.9, PackModel.V60_27AH.acceptedAh)
-        assertEquals(24.0..33.0, PackModel.V60_32AH.acceptedAh)
-        assertEquals(28.0..37.2, PackModel.V60_36AH.acceptedAh)
-        assertEquals(32.0..41.4, PackModel.V60_41AH.acceptedAh)
+    fun `capacity written is the middle of the card's expected range`() {
         listOf(BmsModels.SP17S005, BmsModels.DB20SA02).forEach { board ->
             assertEquals(listOf("23Ah", "27Ah", "32Ah", "36Ah", "41Ah"), boardModels(board).map { it.size })
+            assertEquals(listOf(19.3, 24.4, 28.5, 32.6, 36.7), boardModels(board).map { it.capacityAh })
         }
-        assertEquals(boardModels(BmsModels.SP17S005).map { it.acceptedAh }, boardModels(BmsModels.DB20SA02).map { it.acceptedAh })
     }
 
     @Test

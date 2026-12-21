@@ -41,23 +41,14 @@ fun ApplyingScreen(step: Step.Applying) {
     }
 }
 
-/** Straight after writing: the first read-back, or why it stopped. */
+/** Writing stopped, or the read-back found a problem: why, and what to do. A pass goes to [DoneScreen]. */
 @Composable
-fun AppliedScreen(step: Step.Applied, onChecklist: () -> Unit, onReadBack: () -> Unit, onRetry: () -> Unit, onDone: () -> Unit) {
+fun AppliedScreen(step: Step.Applied, onReadBack: () -> Unit, onRetry: () -> Unit, onScanNext: () -> Unit) {
     ResultColumn {
         when (val result = step.result) {
             is ApplyResult.Applied -> {
                 ReadBackSummary(result, total = step.plan.writes.size, profile = step.plan.profile)
-                if (result.passed) {
-                    MessageCard(
-                        "Pack ${step.details.packNumber}: settings verified",
-                        listOf("Next: the checks before sealing the pack."),
-                        Tone.OK,
-                    )
-                    PrimaryButton("Next: checklist", onChecklist, Modifier.fillMaxWidth())
-                } else {
-                    OutlineButton("Read the BMS again and retry", onRetry, Modifier.fillMaxWidth())
-                }
+                PrimaryButton("Read the BMS again and retry", onRetry, Modifier.fillMaxWidth())
             }
             is ApplyResult.Failed -> {
                 FailureCard(result)
@@ -68,7 +59,7 @@ fun AppliedScreen(step: Step.Applied, onChecklist: () -> Unit, onReadBack: () ->
                 }
             }
         }
-        OutlineButton("Start over with another BMS", onDone, Modifier.fillMaxWidth())
+        OutlineButton("Scan next pack", onScanNext, Modifier.fillMaxWidth())
     }
 }
 

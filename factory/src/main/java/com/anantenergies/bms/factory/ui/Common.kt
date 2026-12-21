@@ -78,18 +78,17 @@ fun Step.title(): String = when (this) {
     is Step.Connecting -> "Connecting"
     is Step.ConnectFailed -> "Couldn't connect"
     is Step.UnknownBoard -> "Unknown BMS"
-    is Step.EnterDetails -> "Pack details"
+    is Step.EnterDetails -> "Pack model"
     is Step.Reading -> "Reading the BMS"
     is Step.Review -> "Review before writing"
     is Step.Applying -> "Writing settings"
-    is Step.Applied -> "Written"
-    is Step.Checklist -> "Before sealing the pack"
-    is Step.Logged -> "Saved to the log sheet"
+    is Step.Applied -> "Stopped"
+    is Step.Done -> "Done"
 }
 
 /** Back goes to the board list, except while the app is talking to the BMS. */
 fun Step.canGoBack(): Boolean = when (this) {
-    Step.ChooseBoard, is Step.Connecting, is Step.Reading, is Step.Applying, is Step.Checklist -> false
+    Step.ChooseBoard, is Step.Connecting, is Step.Reading, is Step.Applying -> false
     else -> true
 }
 
